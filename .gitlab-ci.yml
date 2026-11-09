@@ -1,6 +1,15 @@
 include:
   - template: Code-Quality.gitlab-ci.yml
 
+# The Code-Quality template job builds/runs the analyzer through a DinD service
+# container, which the self-hosted kelycube runner cannot start (rootless
+# docker: "mount: permission denied", "Cannot link to a non running container").
+# The analyzer has never produced a report on any branch; re-enable once the
+# runner has a working docker executor.
+code_quality:
+  rules:
+    - when: never
+
 stages:
   - test
   - deploy
@@ -44,6 +53,12 @@ deploy:
 
 send-results:
   stage: report
+  # CODE_URL is a protected CI/CD variable: it expands to nil on unprotected
+  # branches (merge requests, maintenance lanes) and the scanner crashes with
+  # "expected a binary but got: nil". Only create the job where the variable
+  # actually reaches the job (protected branches, i.e. master).
+  rules:
+    - if: $CODE_URL
   variables:
     API_KEY: $CODE_PULSE_API_KEY
     CODE_PULSE_API_KEY: $CODE_PULSE_API_KEY
