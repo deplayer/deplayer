@@ -12,7 +12,7 @@ import BecauseYouListened from '../BecauseYouListened'
 import SongRow from '../MusicTable/SongRow'
 import * as types from '../../constants/ActionTypes'
 import { State } from '../../reducers'
-import { useArtistById, useAlbumsByArtist, useSongsByAlbumForArtist } from '../../stores/livestore/hooks'
+import { useArtistById, useAlbumsByArtist, useSongsByAlbumForArtist, useFavoriteIds } from '../../stores/livestore/hooks'
 import { useUIStore } from '../../stores/uiStore'
 import type { AlbumRow } from '../../types/media'
 
@@ -26,6 +26,7 @@ export default function ArtistView() {
   const artist = useArtistById(artistId)
   const albumsData = useAlbumsByArtist(artistId)
   const { songsByAlbum, mediaMap } = useSongsByAlbumForArtist(artistId)
+  const favoriteIds = useFavoriteIds()
   const artistMetadata = useSelector((state: State) => state.artist.artistMetadata)
 
   // Background image from first album's first song
@@ -162,6 +163,7 @@ export default function ArtistView() {
                 slim={true}
                 onClick={() => dispatch({ type: types.PLAY_LIST, trackIds: allSongIds, startFromId: song.id })}
                 song={song}
+                isFavorite={favoriteIds.has(song.id)}
               />
             ))}
             {popularTracks.length > 5 && !showAllTracks && (

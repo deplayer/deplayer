@@ -10,6 +10,7 @@ import type { QueueState } from '../../stores/livestore/queue'
 import type { Dispatch } from 'redux'
 import { useAppStore } from '../../stores/livestore/store'
 import { addToQueueAction, addNextAction } from '../../stores/livestore/actions'
+import { useFavoriteIds } from '../../stores/livestore/hooks'
 
 interface AlbumData {
   id: string
@@ -35,6 +36,7 @@ const Album = React.memo((props: AlbumProps) => {
   const { album, mediaMap, songs, dispatch, queue } = props
   const albumId = album.id
   const liveStore = useAppStore()
+  const favoriteIds = useFavoriteIds()
 
   // Play album: add all songs to queue and start playing
   const playAlbum = React.useCallback(() => {
@@ -135,6 +137,7 @@ const Album = React.memo((props: AlbumProps) => {
                 dispatch({ type: types.PLAY_LIST, trackIds: uniqueSongIds, startFromId: songId })
               }}
               song={songRow}
+              isFavorite={favoriteIds.has(songId)}
             />
           )
         })
@@ -154,7 +157,7 @@ const Album = React.memo((props: AlbumProps) => {
         </div>
       )
     })
-  }, [songs, album.name, albumId, mediaMap, dispatch, uniqueSongIds])
+  }, [songs, album.name, albumId, mediaMap, dispatch, uniqueSongIds, favoriteIds])
 
   // Memoize the cover image source
   const coverSource = React.useMemo(() => {

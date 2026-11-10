@@ -1,29 +1,23 @@
 import { I18n } from 'react-redux-i18n'
 import React from 'react'
 import { useAppStore } from '../../stores/livestore/store'
-import { useFavoriteIds } from '../../stores/livestore/hooks'
 import { toggleFavoriteAction } from '../../stores/livestore/actions'
 
 interface Props {
   songId: string
+  isFavorite: boolean
   className?: string
-  favoriteIds?: Set<string> // Optional: pass from parent to avoid N+1 query subscriptions
 }
 
 /**
  * FavoriteButton - Toggle favorite status for a song
- * 
- * PERFORMANCE: When rendered in a list, pass `favoriteIds` from the parent
- * to share a single query subscription. Falls back to its own hook when
- * rendered standalone (e.g., SongView).
+ *
+ * PERFORMANCE: holds no LiveStore subscription. Lists read favorites once
+ * (useFavoriteIds) and pass `isFavorite` per row; a standalone button reads
+ * it with useIsFavorite.
  */
-const FavoriteButton: React.FC<Props> = React.memo(({ songId, className = '', favoriteIds: favoriteIdsProp }) => {
+const FavoriteButton: React.FC<Props> = React.memo(({ songId, isFavorite, className = '' }) => {
   const liveStore = useAppStore()
-  // When rendered in a list, parent passes favoriteIds — skip the query
-  // When standalone, run own query (pass undefined to hook to get real data)
-  const favoriteIdsFromHook = useFavoriteIds(favoriteIdsProp !== undefined)
-  const favoriteIds = favoriteIdsProp ?? favoriteIdsFromHook
-  const isFavorite = favoriteIds.has(songId)
 
   const toggleFavorite = React.useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation() // Prevent row click

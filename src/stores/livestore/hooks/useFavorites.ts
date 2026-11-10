@@ -48,19 +48,9 @@ export const useIsFavorite = (mediaId: string | null | undefined) => {
  * ))
  * ```
  */
-export const useFavoriteIds = (skip = false): Set<string> => {
+export const useFavoriteIds = (): Set<string> => {
   const store = useAppStore()
-  const favoriteRecords = store.useQuery(
-    queryDb(
-      skip
-        ? tables.favorites.select('mediaId').where('id', '=', NO_MATCH_ID)
-        : tables.favorites.select('mediaId')
-    )
-  )
-  
   // Single-column select plucks: rows are mediaId strings, not objects.
-  return useMemo(
-    () => (skip ? new Set<string>() : new Set<string>(favoriteRecords)),
-    [favoriteRecords, skip],
-  )
+  const favoriteRecords = store.useQuery(queryDb(tables.favorites.select('mediaId')))
+  return useMemo(() => new Set<string>(favoriteRecords), [favoriteRecords])
 }

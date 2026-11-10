@@ -8,7 +8,7 @@ import * as types from '../../constants/ActionTypes'
 
 import { useNavigate } from 'react-router-dom'
 import { Dispatch } from 'redux'
-import { useFilteredMedia, useMediaMapForIds } from '../../stores/livestore/hooks'
+import { useFilteredMedia, useMediaMapForIds, useFavoriteIds } from '../../stores/livestore/hooks'
 import { useAppStore } from '../../stores/livestore/store'
 import { addToQueueAction } from '../../stores/livestore/actions'
 import { deleteSmartPlaylistAction } from '../../stores/livestore/actions/smartPlaylists'
@@ -47,6 +47,7 @@ const Playlist = memo(({ playlist, dispatch }: Props) => {
 
   const stats = usePlaylistStats(playlist.trackIds)
   const songsMediaMap = useMediaMapForIds(effectiveTrackIds)
+  const favoriteIds = useFavoriteIds()
 
   const handlePlayAll = useCallback(() => {
     if (effectiveTrackIds.length === 0) return
@@ -104,9 +105,10 @@ const Playlist = memo(({ playlist, dispatch }: Props) => {
           dispatch({ type: types.PLAY_SONG, songId: song.id, contextIds: effectiveTrackIds })
         }}
         song={song}
+        isFavorite={favoriteIds.has(song.id)}
       />
     )
-  }, [effectiveTrackIds, songsMediaMap, dispatch])
+  }, [effectiveTrackIds, songsMediaMap, dispatch, favoriteIds])
 
   const displayName = playlist.name || (playlist.filters?.genres?.[0] || 'Untitled Playlist')
 

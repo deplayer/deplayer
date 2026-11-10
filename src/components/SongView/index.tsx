@@ -26,7 +26,7 @@ import ServiceIcon from '../ServiceIcon'
 import { State as CollectionState } from '../../reducers/collection'
 import { State as PlayerState } from '../../reducers/player'
 import FavoriteButton from '../common/FavoriteButton'
-import { useQueue } from '../../stores/livestore/hooks'
+import { useQueue, useIsFavorite } from '../../stores/livestore/hooks'
 import { getActiveTrackIds, resolveCurrentSongId } from '../../stores/livestore/queue'
 import { useUIStore } from '../../stores/uiStore'
 import { useAppStore } from '../../stores/livestore/store'
@@ -69,6 +69,7 @@ const SongView = ({ songId, loading, className = '', dispatch, playerPortal, pla
   const { rows, albums, albumsByArtist, songsByGenre } = collection
 
   const song = rows[songId]
+  const isFavorite = useIsFavorite(songId)
   const isSongPinned = song ? hasAnyProviderOf(song.stream, ['opfs']) : false
 
   const [pinned, setPinnedSong] = React.useState(isSongPinned)
@@ -308,7 +309,7 @@ const SongView = ({ songId, loading, className = '', dispatch, playerPortal, pla
                   <Icon icon={inQueue ? 'faCheck' : 'faList'} />
                 </button>
               </div>
-              <FavoriteButton songId={song.id} className={`${iconButton} p-0 !rounded-full`} />
+              <FavoriteButton songId={song.id} isFavorite={isFavorite} className={`${iconButton} p-0 !rounded-full`} />
               <div className='tooltip' data-tip={I18n.t('common.lyrics')}>
                 <button
                   type='button'

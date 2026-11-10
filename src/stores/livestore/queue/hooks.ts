@@ -10,6 +10,7 @@
  * `randomTrackIds`; `queue_items` holds only the ordered list.
  */
 
+import { useMemo } from 'react'
 import { queryDb } from '@livestore/livestore'
 import { useAppStore } from '../store'
 import { tables } from '../schema'
@@ -46,7 +47,10 @@ export const useQueue = (queueId = 'default'): QueueState | null => {
         .orderBy('position', 'asc')
     )
   )
-  return assembleQueueState(headResult[0], itemResult)
+  // Keep the QueueState identity while both query results are unchanged:
+  // consumers (queue rows, rowRenderer deps) compare it by reference.
+  const head = headResult[0]
+  return useMemo(() => assembleQueueState(head, itemResult), [head, itemResult])
 }
 
 /**

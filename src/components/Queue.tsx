@@ -28,8 +28,8 @@ const Queue = (props: Props) => {
   // PERF: Use count hook instead of loading entire library
   const mediaCount = useMediaCount()
   const hasCollectionItems = mediaCount > 0
-  // MusicTable falls back to per-row useMediaById when no mediaMap is passed;
-  // avoids materializing 10k-track queues.
+  // MusicTable loads media for the rows around the viewport when no mediaMap
+  // is passed; avoids materializing 10k-track queues.
   const hasSearchableProviders = liveSettings?.providers ?
     Object.values(liveSettings.providers).some((provider) => (provider as { enabled?: boolean })?.enabled) :
     false

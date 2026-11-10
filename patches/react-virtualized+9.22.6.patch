@@ -1,0 +1,86 @@
+diff --git a/node_modules/react-virtualized/dist/commonjs/Grid/Grid.js b/node_modules/react-virtualized/dist/commonjs/Grid/Grid.js
+index a94b0cf..0b1f4e8 100644
+--- a/node_modules/react-virtualized/dist/commonjs/Grid/Grid.js
++++ b/node_modules/react-virtualized/dist/commonjs/Grid/Grid.js
+@@ -458,15 +458,20 @@ var Grid = /*#__PURE__*/function (_React$PureComponent) {
+       var scrollLeft = Math.min(Math.max(0, totalColumnsWidth - width + scrollbarSize), scrollLeftParam);
+       var scrollTop = Math.min(Math.max(0, totalRowsHeight - height + scrollbarSize), scrollTopParam);
+ 
+-      // Certain devices (like Apple touchpad) rapid-fire duplicate events.
+-      // Don't force a re-render if this is the case.
+-      // The mouse may move faster then the animation frame does.
+-      // Use requestAnimationFrame to avoid over-updating.
+-      if (this.state.scrollLeft !== scrollLeft || this.state.scrollTop !== scrollTop) {
++      // Dedupe against the latest queued state, never this.state: this.state is the committed
++      // state, which lags pending updates under concurrent rendering. Comparing against it dropped
++      // an event that returned to the committed offset while a scroll update was still pending,
++      // so the stale pending offset rendered rows away from the viewport until the next scroll.
++      this.setState(function (prevState) {
++        // Certain devices (like Apple touchpad) rapid-fire duplicate events.
++        // Don't force a re-render if this is the case.
++        if (prevState.scrollLeft === scrollLeft && prevState.scrollTop === scrollTop) {
++          return null;
++        }
+         // Track scrolling direction so we can more efficiently overscan rows to reduce empty space around the edges while scrolling.
+         // Don't change direction for an axis unless scroll offset has changed.
+-        var scrollDirectionHorizontal = scrollLeft !== this.state.scrollLeft ? scrollLeft > this.state.scrollLeft ? _defaultOverscanIndicesGetter.SCROLL_DIRECTION_FORWARD : _defaultOverscanIndicesGetter.SCROLL_DIRECTION_BACKWARD : this.state.scrollDirectionHorizontal;
+-        var scrollDirectionVertical = scrollTop !== this.state.scrollTop ? scrollTop > this.state.scrollTop ? _defaultOverscanIndicesGetter.SCROLL_DIRECTION_FORWARD : _defaultOverscanIndicesGetter.SCROLL_DIRECTION_BACKWARD : this.state.scrollDirectionVertical;
++        var scrollDirectionHorizontal = scrollLeft !== prevState.scrollLeft ? scrollLeft > prevState.scrollLeft ? _defaultOverscanIndicesGetter.SCROLL_DIRECTION_FORWARD : _defaultOverscanIndicesGetter.SCROLL_DIRECTION_BACKWARD : prevState.scrollDirectionHorizontal;
++        var scrollDirectionVertical = scrollTop !== prevState.scrollTop ? scrollTop > prevState.scrollTop ? _defaultOverscanIndicesGetter.SCROLL_DIRECTION_FORWARD : _defaultOverscanIndicesGetter.SCROLL_DIRECTION_BACKWARD : prevState.scrollDirectionVertical;
+         var newState /*: $Shape<State>*/ = {
+           isScrolling: true,
+           scrollDirectionHorizontal: scrollDirectionHorizontal,
+@@ -480,8 +485,8 @@ var Grid = /*#__PURE__*/function (_React$PureComponent) {
+           newState.scrollLeft = scrollLeft;
+         }
+         newState.needToResetStyleCache = false;
+-        this.setState(newState);
+-      }
++        return newState;
++      });
+       this._invokeOnScrollMemoizer({
+         scrollLeft: scrollLeft,
+         scrollTop: scrollTop,
+diff --git a/node_modules/react-virtualized/dist/es/Grid/Grid.js b/node_modules/react-virtualized/dist/es/Grid/Grid.js
+index 833788b..e76ec2e 100644
+--- a/node_modules/react-virtualized/dist/es/Grid/Grid.js
++++ b/node_modules/react-virtualized/dist/es/Grid/Grid.js
+@@ -451,15 +451,20 @@ var Grid = /*#__PURE__*/function (_React$PureComponent) {
+       var scrollLeft = Math.min(Math.max(0, totalColumnsWidth - width + scrollbarSize), scrollLeftParam);
+       var scrollTop = Math.min(Math.max(0, totalRowsHeight - height + scrollbarSize), scrollTopParam);
+ 
+-      // Certain devices (like Apple touchpad) rapid-fire duplicate events.
+-      // Don't force a re-render if this is the case.
+-      // The mouse may move faster then the animation frame does.
+-      // Use requestAnimationFrame to avoid over-updating.
+-      if (this.state.scrollLeft !== scrollLeft || this.state.scrollTop !== scrollTop) {
++      // Dedupe against the latest queued state, never this.state: this.state is the committed
++      // state, which lags pending updates under concurrent rendering. Comparing against it dropped
++      // an event that returned to the committed offset while a scroll update was still pending,
++      // so the stale pending offset rendered rows away from the viewport until the next scroll.
++      this.setState(function (prevState) {
++        // Certain devices (like Apple touchpad) rapid-fire duplicate events.
++        // Don't force a re-render if this is the case.
++        if (prevState.scrollLeft === scrollLeft && prevState.scrollTop === scrollTop) {
++          return null;
++        }
+         // Track scrolling direction so we can more efficiently overscan rows to reduce empty space around the edges while scrolling.
+         // Don't change direction for an axis unless scroll offset has changed.
+-        var scrollDirectionHorizontal = scrollLeft !== this.state.scrollLeft ? scrollLeft > this.state.scrollLeft ? SCROLL_DIRECTION_FORWARD : SCROLL_DIRECTION_BACKWARD : this.state.scrollDirectionHorizontal;
+-        var scrollDirectionVertical = scrollTop !== this.state.scrollTop ? scrollTop > this.state.scrollTop ? SCROLL_DIRECTION_FORWARD : SCROLL_DIRECTION_BACKWARD : this.state.scrollDirectionVertical;
++        var scrollDirectionHorizontal = scrollLeft !== prevState.scrollLeft ? scrollLeft > prevState.scrollLeft ? SCROLL_DIRECTION_FORWARD : SCROLL_DIRECTION_BACKWARD : prevState.scrollDirectionHorizontal;
++        var scrollDirectionVertical = scrollTop !== prevState.scrollTop ? scrollTop > prevState.scrollTop ? SCROLL_DIRECTION_FORWARD : SCROLL_DIRECTION_BACKWARD : prevState.scrollDirectionVertical;
+         var newState /*: $Shape<State>*/ = {
+           isScrolling: true,
+           scrollDirectionHorizontal: scrollDirectionHorizontal,
+@@ -473,8 +478,8 @@ var Grid = /*#__PURE__*/function (_React$PureComponent) {
+           newState.scrollLeft = scrollLeft;
+         }
+         newState.needToResetStyleCache = false;
+-        this.setState(newState);
+-      }
++        return newState;
++      });
+       this._invokeOnScrollMemoizer({
+         scrollLeft: scrollLeft,
+         scrollTop: scrollTop,

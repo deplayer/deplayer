@@ -13,7 +13,7 @@ vi.mock('../../stores/livestore/store', () => ({
 }))
 
 vi.mock('../../stores/livestore/hooks', () => ({
-  useMediaById: vi.fn(() => null),
+  useMediaMapForIds: vi.fn(() => ({})),
   useQueue: vi.fn(() => null),
   useCurrentPlayingSongId: vi.fn(() => null),
   useIsFavorite: vi.fn(() => false),
@@ -227,6 +227,67 @@ describe('MusicTable', () => {
       for (const row of screen.getAllByTestId('song-row')) {
         expect(isHighlighted(row)).toBe(false)
       }
+    })
+  })
+
+  describe('virtualized scrolling', () => {
+    afterEach(() => {
+      vi.mocked(livestoreHooks.useMediaMapForIds).mockImplementation(() => ({}))
+    })
+
+    const setupLongList = (count: number) => {
+      const mediaList = createTestMediaList(count)
+      const mediaMap = Object.fromEntries(mediaList.map(m => [m.id, m]))
+      const tableIds = mediaList.map(m => m.id)
+      setup({ tableIds, mediaMap, queue: { trackIds: tableIds, currentPlaying: null, shuffle: false, repeat: false, randomTrackIds: [] } })
+      return mediaList
+    }
+
+    // jsdom has no layout, so the grid's scroll offset is driven by hand.
+    const controlScrollTop = (grid: HTMLElement) => {
+      let scrollTop = 0
+      Object.defineProperty(grid, 'scrollTop', { configurable: true, get: () => scrollTop, set: (v: number) => { scrollTop = v } })
+      return (to: number) => {
+        scrollTop = to
+        grid.dispatchEvent(new Event('scroll'))
+      }
+    }
+
+    it('renders the rows at the scroll offset when a scroll returns to the committed offset before React commits', () => {
+      const mediaList = setupLongList(200)
+      const scrollTo = controlScrollTop(screen.getByRole('grid'))
+
+      // Both events land before React commits the first one: the list moves
+      // down and comes back to where it started (wheel down + up, fling and
+      // return). The rows rendered must belong to the final offset (top).
+      act(() => {
+        scrollTo(3000)
+        scrollTo(0)
+      })
+
+      expect(screen.getByText(mediaList[0].title)).toBeInTheDocument()
+    })
+
+    // Outside Chrome, react-virtualized caps the scrollable height at 1.5M px
+    // (jsdom takes that path) and compresses offsets, so a row that stays
+    // mounted gets a new `top` on every scroll. 20k rows x 100px = 2M px.
+    it.each([
+      ['props media (collection)', true],
+      ['per-row media lookup (queue)', false],
+    ])('keeps mounted rows contiguous while scrolling a compressed list with %s', (_, withMediaMap) => {
+      const mediaList = createTestMediaList(20000)
+      const mediaMap = Object.fromEntries(mediaList.map(m => [m.id, m]))
+      const tableIds = mediaList.map(m => m.id)
+      vi.mocked(livestoreHooks.useMediaMapForIds).mockImplementation((ids) => Object.fromEntries(ids.map(id => [id, mediaMap[id]])))
+      setup({ tableIds, mediaMap: withMediaMap ? mediaMap : undefined })
+      const scrollTo = controlScrollTop(screen.getByRole('grid'))
+
+      act(() => scrollTo(300000))
+      act(() => scrollTo(300400))
+
+      const tops = screen.getAllByTestId('song-row').map(row => parseFloat(row.style.top)).sort((a, b) => a - b)
+      const gaps = tops.slice(1).map((top, i) => top - tops[i])
+      expect(new Set(gaps)).toEqual(new Set([100]))
     })
   })
 })

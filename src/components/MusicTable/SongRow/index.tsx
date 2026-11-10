@@ -49,7 +49,7 @@ export type Props = {
   mqlMatch?: boolean,
   slim?: boolean,
   style: React.CSSProperties,
-  favoriteIds?: Set<string>,
+  isFavorite: boolean,
 }
 
 const SongCover = React.memo(({ cover, onClick, albumName }: { cover: Cover, onClick: () => void, albumName: string }) => {
@@ -137,7 +137,7 @@ const SongRow = React.memo((props: Props) => {
         )}
       </div>
       <div className='flex items-center min-w-fit' tabIndex={0}>
-        <FavoriteButton songId={song.id} className="mr-2" favoriteIds={props.favoriteIds} />
+        <FavoriteButton songId={song.id} className="mr-2" isFavorite={props.isFavorite} />
         <div className='mx-4'>
           { !props.slim && song.stream && <ProviderTags song={song} /> }
           {props.slim && (

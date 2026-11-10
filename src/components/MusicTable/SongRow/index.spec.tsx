@@ -69,6 +69,7 @@ const setup = (overrideProps = {}) => {
     },
     onClick: mockOnClick,
     isCurrent: false,
+    isFavorite: false,
     style: {},
     disableAddButton: false,
     disableCovers: false,

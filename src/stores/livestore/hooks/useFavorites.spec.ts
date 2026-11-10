@@ -28,10 +28,4 @@ describe('useFavoriteIds', () => {
     rerender()
     expect(result.current).toEqual(new Set(['media-2']))
   })
-
-  it('returns an empty set when skipped', () => {
-    toggleFavoriteAction(store, 'media-1')
-    const { result } = renderHook(() => useFavoriteIds(true))
-    expect(result.current.size).toBe(0)
-  })
 })

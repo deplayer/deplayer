@@ -13,7 +13,7 @@ import Spinner from '../Spinner'
 import ToggleMiniQueueButton from '../Buttons/ToggleMiniQueueButton'
 import * as types from '../../constants/ActionTypes'
 import FilterPanel from '../Collection/FilterPanel'
-import { useMediaById, useQueue, useCurrentPlayingSongId, useFavoriteIds } from '../../stores/livestore/hooks'
+import { useMediaMapForIds, useQueue, useCurrentPlayingSongId, useFavoriteIds } from '../../stores/livestore/hooks'
 import { useUIStore } from '../../stores/uiStore'
 import { useDispatch } from 'react-redux'
 import { Dispatch } from 'redux'
@@ -26,6 +26,8 @@ type QueueData = QueueState | null
 const OVERSCAN_ROWS = 10
 /** Grow the data window this many rows before the loaded edge (2x overscan). */
 const GROW_AHEAD_OF_ROWS = OVERSCAN_ROWS * 2
+/** Rows per media fetch block when MusicTable loads media itself (the queue). */
+const MEDIA_BLOCK_ROWS = 50
 
 type Props = {
   error?: string,
@@ -111,90 +113,40 @@ const LoadingRow = ({ style, slim }: { style: React.CSSProperties, slim: boolean
   </div>
 )
 
-// Wrapper component for individual song loading
-// Fast path: when mediaMap + queue are provided as props, skip all LiveStore hooks
-const SongRowDirect = React.memo(({ 
-  songId, 
-  mediaMap,
-  queue,
-  isCurrent,
-  style, 
-  slim,
-  mqlMatch,
-  dispatch,
-  disableAddButton,
-  disableCovers,
-  visibleIds,
-  favoriteIds,
-}: {
-  songId: string
-  mediaMap: Record<string, MediaRow>
-  queue: QueueData
-  isCurrent: boolean
-  style: React.CSSProperties
-  slim: boolean
-  mqlMatch: boolean
-  dispatch: Dispatch
-  disableAddButton?: boolean
-  disableCovers?: boolean
-  visibleIds: string[]
-  favoriteIds: Set<string>
-}) => {
-  const song = mediaMap[songId]
-  
-  if (!song || !song.id) {
-    return <LoadingRow style={style} slim={slim} />
-  }
-  
-  const onClick = () => {
-    dispatch({ type: types.PLAY_SONG, songId: song.id, contextIds: visibleIds })
-  }
-  
-  return (
-    <SongRow
-      song={song}
-      queue={queue ?? undefined}
-      isCurrent={isCurrent}
-      onClick={onClick}
-      dispatch={dispatch}
-      disableAddButton={disableAddButton}
-      disableCovers={disableCovers}
-      mqlMatch={mqlMatch}
-      slim={slim}
-      style={style}
-      favoriteIds={favoriteIds}
-    />
+// react-virtualized positions rows through `style`. A mounted row's style can
+// change while its song stays the same: outside Chrome, lists taller than
+// 1.5M px get compressed offsets, so `top` moves on every scroll. Compare by
+// value because the Grid hands out a fresh style object per render while
+// scrolling.
+const isSameRowStyle = (a: React.CSSProperties, b: React.CSSProperties) =>
+  a === b || (
+    a.top === b.top &&
+    a.left === b.left &&
+    a.height === b.height &&
+    a.width === b.width &&
+    a.position === b.position
   )
-}, (prevProps, nextProps) => {
-  return (
-    prevProps.songId === nextProps.songId &&
-    prevProps.isCurrent === nextProps.isCurrent &&
-    prevProps.slim === nextProps.slim &&
-    prevProps.mqlMatch === nextProps.mqlMatch &&
-    prevProps.disableAddButton === nextProps.disableAddButton &&
-    prevProps.disableCovers === nextProps.disableCovers
-  )
-})
 
-// Slow path: fetches the song via LiveStore (fallback when no mediaMap is
-// provided). The queue comes from MusicTable's single subscription: a
-// per-row useQueue would load and assemble every queue item per mounted row.
-const SongRowWithHooks = React.memo(({ 
-  songId, 
+// Rows get their song and favorite flag resolved by MusicTable, so a row
+// holds no LiveStore subscription. `song` is compared by identity: a reactive
+// media update produces a new row object and re-renders that row.
+const SongRowItem = React.memo(({
+  song,
   queue,
   isCurrent,
-  style, 
+  isFavorite,
+  style,
   slim,
   mqlMatch,
   dispatch,
   disableAddButton,
   disableCovers,
   visibleIds,
-  favoriteIds,
 }: {
-  songId: string
+  song: MediaRow | undefined
   queue: QueueData
   isCurrent: boolean
+  isFavorite: boolean
   style: React.CSSProperties
   slim: boolean
   mqlMatch: boolean
@@ -202,23 +154,21 @@ const SongRowWithHooks = React.memo(({
   disableAddButton?: boolean
   disableCovers?: boolean
   visibleIds: string[]
-  favoriteIds: Set<string>
 }) => {
-  const song = useMediaById(songId)
-  
   if (!song || !song.id) {
     return <LoadingRow style={style} slim={slim} />
   }
-  
+
   const onClick = () => {
     dispatch({ type: types.PLAY_SONG, songId: song.id, contextIds: visibleIds })
   }
-  
+
   return (
     <SongRow
       song={song}
       queue={queue ?? undefined}
       isCurrent={isCurrent}
+      isFavorite={isFavorite}
       onClick={onClick}
       dispatch={dispatch}
       disableAddButton={disableAddButton}
@@ -226,14 +176,15 @@ const SongRowWithHooks = React.memo(({
       mqlMatch={mqlMatch}
       slim={slim}
       style={style}
-      favoriteIds={favoriteIds}
     />
   )
 }, (prevProps, nextProps) => {
   return (
-    prevProps.songId === nextProps.songId &&
+    prevProps.song === nextProps.song &&
+    isSameRowStyle(prevProps.style, nextProps.style) &&
     prevProps.queue === nextProps.queue &&
     prevProps.isCurrent === nextProps.isCurrent &&
+    prevProps.isFavorite === nextProps.isFavorite &&
     prevProps.slim === nextProps.slim &&
     prevProps.mqlMatch === nextProps.mqlMatch &&
     prevProps.disableAddButton === nextProps.disableAddButton &&
@@ -276,25 +227,47 @@ const MusicTable = ({
   const lastScrollTopRef = React.useRef(0)
   const [isToolbarHidden, setIsToolbarHidden] = React.useState(false)
 
+  // Media window: without a mediaMap prop (the queue), MusicTable fetches
+  // media with one IN query for the blocks of rows around the viewport, instead
+  // of one subscription per row. Block-aligned so the query only changes when
+  // the viewport crosses a block edge.
+  const [mediaBlocks, setMediaBlocks] = React.useState({ first: 0, last: 0 })
+  const showRows = React.useCallback((start: number, stop: number) => {
+    const first = Math.floor(Math.max(0, start - OVERSCAN_ROWS) / MEDIA_BLOCK_ROWS)
+    const last = Math.floor((stop + OVERSCAN_ROWS) / MEDIA_BLOCK_ROWS)
+    setMediaBlocks(prev => (prev.first === first && prev.last === last ? prev : { first, last }))
+  }, [])
+  // Keep the id list's identity while its content is unchanged: the parent
+  // may hand a new tableIds array per render, and a new list means a new query.
+  const windowIdsRef = React.useRef<string[]>([])
+  const nextWindowIds = mediaMap
+    ? []
+    : tableIds.slice(mediaBlocks.first * MEDIA_BLOCK_ROWS, (mediaBlocks.last + 1) * MEDIA_BLOCK_ROWS)
+  if (
+    nextWindowIds.length !== windowIdsRef.current.length ||
+    nextWindowIds.some((id, i) => id !== windowIdsRef.current[i])
+  ) {
+    windowIdsRef.current = nextWindowIds
+  }
+  const windowMediaMap = useMediaMapForIds(windowIdsRef.current)
+  const rowMedia = mediaMap ?? windowMediaMap
+
   // Window growth: react-virtualized reports rendered ranges; grow the data
   // window when the viewport approaches the loaded edge. The threshold is
   // derived from OVERSCAN so the two can't silently desync.
-  const handleRowsRendered = React.useCallback(({ stopIndex }: { stopIndex: number }) => {
+  const handleRowsRendered = React.useCallback(({ overscanStartIndex, overscanStopIndex, stopIndex }: { overscanStartIndex: number, overscanStopIndex: number, stopIndex: number }) => {
+    showRows(overscanStartIndex, overscanStopIndex)
     if (hasMore && onLoadMore && stopIndex >= tableIds.length - 1 - GROW_AHEAD_OF_ROWS) onLoadMore()
-  }, [hasMore, onLoadMore, tableIds.length])
+  }, [showRows, hasMore, onLoadMore, tableIds.length])
 
   const errors = error && <div>{error}</div>
 
   // Refs for values that change frequently but shouldn't recreate rowRenderer.
-  // currentSongId is intentionally NOT a ref: it must be in rowRenderer's
-  // closure so the React-virtualized List re-renders visible rows (with a
-  // fresh isCurrent) when the active track changes.
+  // Values that rows must re-render for (current song, media, favorites,
+  // queue) stay in rowRenderer's deps: a new rowRenderer identity makes the
+  // virtualized List re-render the visible rows.
   const tableIdsRef = React.useRef(tableIds)
   tableIdsRef.current = tableIds
-  const mediaMapRef = React.useRef(mediaMap)
-  mediaMapRef.current = mediaMap
-  const favoriteIdsRef = React.useRef(favoriteIds)
-  favoriteIdsRef.current = favoriteIds
   const liveQueueRef = React.useRef(liveQueue)
   liveQueueRef.current = liveQueue
 
@@ -306,34 +279,26 @@ const MusicTable = ({
     // This must be passed through to the rendered row element.
   }: { index: number, key: string, style: React.CSSProperties, slim: boolean }): React.ReactNode => {
     const songId = tableIdsRef.current[index]
-    const isCurrent = songId === currentSongId
-
-    const currentMediaMap = mediaMapRef.current
-    const currentQueue = liveQueueRef.current
-    const sharedProps = {
-      songId,
-      isCurrent,
-      style, 
-      slim,
-      mqlMatch,
-      dispatch,
-      disableAddButton,
-      disableCovers: slim || disableCovers,
-      visibleIds: tableIdsRef.current,
-      favoriteIds: favoriteIdsRef.current,
-    }
-
-    // Fast path: skip LiveStore hooks when data is provided via props
-    if (currentMediaMap && currentQueue) {
-      return <SongRowDirect key={key} {...sharedProps} mediaMap={currentMediaMap} queue={currentQueue} />
-    }
-
-    // Slow path: fetch each song via LiveStore
-    return <SongRowWithHooks key={key} {...sharedProps} queue={currentQueue} />
+    return (
+      <SongRowItem
+        key={key}
+        song={rowMedia[songId]}
+        queue={liveQueueRef.current}
+        isCurrent={songId === currentSongId}
+        isFavorite={favoriteIds.has(songId)}
+        style={style}
+        slim={slim}
+        mqlMatch={mqlMatch}
+        dispatch={dispatch}
+        disableAddButton={disableAddButton}
+        disableCovers={slim || disableCovers}
+        visibleIds={tableIdsRef.current}
+      />
+    )
   // liveQueue is read via liveQueueRef, but it stays in the deps on purpose: a new rowRenderer identity
   // makes the virtualized List re-render visible rows when the queue changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveQueue, mqlMatch, dispatch, disableAddButton, disableCovers, currentSongId])
+  }, [liveQueue, rowMedia, favoriteIds, mqlMatch, dispatch, disableAddButton, disableCovers, currentSongId])
 
   // Stable rowRenderer wrapper that includes slim without creating new function refs
   const slimRef = React.useRef(slim)
@@ -346,13 +311,15 @@ const MusicTable = ({
 
   // Auto-scroll to the active track on mount and whenever it changes
   // (next/prev/error). The clear-effect below resets scrollToIndex after a
-  // short window so user scrolling isn't permanently overridden.
+  // short window so user scrolling isn't permanently overridden. tableIds is
+  // read through the ref on purpose: the Collection window grows while the
+  // user scrolls, and re-running on that would yank them back to the track.
   const [scrollToIndex, setScrollToIndex] = React.useState(-1)
   React.useEffect(() => {
     if (disableCurrent) return
-    const idx = tableIds.indexOf(currentSongId || '')
+    const idx = tableIdsRef.current.indexOf(currentSongId || '')
     if (idx >= 0) setScrollToIndex(idx)
-  }, [currentSongId, disableCurrent, tableIds])
+  }, [currentSongId, disableCurrent])
 
   const actions = React.useMemo(() => {
     if (location.pathname.match(/\/song\/.*/)) {
@@ -401,7 +368,18 @@ const MusicTable = ({
     }
   }, [scrollToIndex])
 
+  const rowHeight = slim ? 80 : 100
   const handleScroll = React.useCallback(({ clientHeight, scrollHeight, scrollTop }: { clientHeight: number, scrollHeight: number, scrollTop: number }) => {
+    // Move the media window in the same update as the Grid's own scroll state,
+    // so newly visible rows render with their media instead of a skeleton.
+    // scrollTop is compressed when the list exceeds the browser's element
+    // size limit; map it back to the real row offset.
+    const realHeight = tableIds.length * rowHeight
+    const realTop = scrollHeight > clientHeight
+      ? scrollTop * (realHeight - clientHeight) / (scrollHeight - clientHeight)
+      : 0
+    showRows(Math.floor(realTop / rowHeight), Math.ceil((realTop + clientHeight) / rowHeight))
+
     // If content isn't scrollable, always keep toolbar visible
     if (clientHeight === scrollHeight) {
       setIsToolbarVisible(true)
@@ -419,7 +397,7 @@ const MusicTable = ({
       setIsToolbarHidden(false)
       setIsToolbarVisible(prev => prev ? prev : true)
     }
-  }, [])
+  }, [showRows, tableIds.length, rowHeight])
 
   const handleTransitionEnd = () => {
     if (!isToolbarVisible) {
@@ -441,7 +419,10 @@ const MusicTable = ({
   }
 
   return (
-    <React.Fragment>
+    // Column layout so the list gets the height left under the toolbar;
+    // AutoSizer measures its parent, and measuring the whole container cut
+    // off the last rows while the toolbar was visible.
+    <div className='flex flex-col h-full'>
       <Toolbar
         isToolbarVisible={isToolbarVisible}
         isToolbarHidden={isToolbarHidden}
@@ -450,22 +431,26 @@ const MusicTable = ({
         total={total}
         actions={actions}
       />
-      <AutoSizer className='music-table'>
-        {({ height, width }: { height: number, width: number }) => (
-          <List
-            height={height}
-            rowCount={tableIds.length}
-            rowHeight={slim ? 80 : 100}
-            rowRenderer={stableRowRenderer}
-            width={width}
-            overscanRowCount={OVERSCAN_ROWS}
-            onRowsRendered={handleRowsRendered}
-            onScroll={handleScroll}
-          />
-        )}
-      </AutoSizer>
+      <div className='flex-1 min-h-0'>
+        <AutoSizer className='music-table'>
+          {({ height, width }: { height: number, width: number }) => (
+            <List
+              height={height}
+              rowCount={tableIds.length}
+              rowHeight={rowHeight}
+              rowRenderer={stableRowRenderer}
+              width={width}
+              overscanRowCount={OVERSCAN_ROWS}
+              scrollToIndex={scrollToIndex >= 0 ? scrollToIndex : undefined}
+              scrollToAlignment='center'
+              onRowsRendered={handleRowsRendered}
+              onScroll={handleScroll}
+            />
+          )}
+        </AutoSizer>
+      </div>
       {errors}
-    </React.Fragment>
+    </div>
   )
 }
 
