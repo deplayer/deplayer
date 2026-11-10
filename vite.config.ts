@@ -92,7 +92,8 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      { find: 'webtorrent', replacement: fileURLToPath(new URL('./node_modules/webtorrent/dist/webtorrent.min.js', import.meta.url)) }
+      { find: 'webtorrent', replacement: fileURLToPath(new URL('./node_modules/webtorrent/dist/webtorrent.min.js', import.meta.url)) },
+      { find: /^moment\/min\/locales$/, replacement: fileURLToPath(new URL('./scripts/moment-locales-stub.js', import.meta.url)) },
     ]
   },
   assetsInclude: ['**/*.wasm'],

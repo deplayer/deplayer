@@ -9,8 +9,10 @@ import type { State } from '../reducers'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import RightPanelContainer from './RightPanelContainer'
-import ButterchurnVisualizer from '../components/ButterchurnVisualizer'
-import VisualizerPanel from '../components/Player/VisualizerPanel'
+// Butterchurn and its presets are ~800 KB and the visualizer is off by
+// default: load them only when a visuals mode is turned on.
+const ButterchurnVisualizer = React.lazy(() => import('../components/ButterchurnVisualizer'))
+const VisualizerPanel = React.lazy(() => import('../components/Player/VisualizerPanel'))
 import { panelContainerStyleFromPosition } from '../components/Player/panelPosition'
 import { useAudioElement } from '../hooks/useAudioElement'
 import { useUIStore } from '../stores/uiStore'
@@ -71,14 +73,16 @@ const Layout = ({ children }: LayoutProps) => {
         <Placeholder mqlMatch={mqlMatch} />
       </Sidebar>
       {internalPlayer && visualsMode === 'ambient' && (
-        <ButterchurnVisualizer
-          playerRef={internalPlayer}
-          fullscreen={fullscreen}
-          width={window.innerWidth}
-          height={window.innerHeight}
-          pixelRatio={0.75}
-          dispatch={dispatch}
-        />
+        <React.Suspense fallback={null}>
+          <ButterchurnVisualizer
+            playerRef={internalPlayer}
+            fullscreen={fullscreen}
+            width={window.innerWidth}
+            height={window.innerHeight}
+            pixelRatio={0.75}
+            dispatch={dispatch}
+          />
+        </React.Suspense>
       )}
 
       {internalPlayer && visualsMode === 'panel' && (
@@ -92,12 +96,14 @@ const Layout = ({ children }: LayoutProps) => {
             nodeRef={panelRef}
           >
             <div ref={panelRef} className='w-full h-full'>
-              <VisualizerPanel
-                playerRef={internalPlayer}
-                pixelRatio={0.75}
-                onClose={() => setVisualsMode('off')}
-                onPositionChange={(right, bottom, top) => setPanelPosition(right, bottom, top)}
-              />
+              <React.Suspense fallback={null}>
+                <VisualizerPanel
+                  playerRef={internalPlayer}
+                  pixelRatio={0.75}
+                  onClose={() => setVisualsMode('off')}
+                  onPositionChange={(right, bottom, top) => setPanelPosition(right, bottom, top)}
+                />
+              </React.Suspense>
             </div>
           </CSSTransition>
         </div>

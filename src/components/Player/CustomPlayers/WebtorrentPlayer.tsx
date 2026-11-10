@@ -1,6 +1,7 @@
 import React from 'react'
 import { ReactPlayerProps } from 'react-player'
-import WebtorrentServer from '../../WebtorrentServer'
+// WebTorrent is ~220 KB and only needed for magnet links: load it on demand.
+const WebtorrentServer = React.lazy(() => import('../../WebtorrentServer'))
 
 function canPlay(url: string) {
   return typeof url === 'string' && url.startsWith('magnet:')
@@ -160,24 +161,26 @@ class TorrentPlayer extends React.Component<ReactPlayerProps> {
     }
 
     return (
-      <WebtorrentServer
-        player={this.ref}
-        loop={!!loop}
-        muted={!!muted}
-        style={style}
-        playing={!!playing}
-        onPlay={this.props.onPlay}
-        onPause={this.props.onPause}
-        onBuffer={this.props.onBuffer}
-        onBufferEnd={this.props.onBufferEnd}
-        onError={this.props.onError}
-        onEnded={this.props.onEnded}
-        onProgress={this.props.onProgress}
-        onDuration={this.props.onDuration}
-        onSeek={this.props.onSeek}
-        controls={true}
-        url={url?.toString()}
-      />
+      <React.Suspense fallback={null}>
+        <WebtorrentServer
+          player={this.ref}
+          loop={!!loop}
+          muted={!!muted}
+          style={style}
+          playing={!!playing}
+          onPlay={this.props.onPlay}
+          onPause={this.props.onPause}
+          onBuffer={this.props.onBuffer}
+          onBufferEnd={this.props.onBufferEnd}
+          onError={this.props.onError}
+          onEnded={this.props.onEnded}
+          onProgress={this.props.onProgress}
+          onDuration={this.props.onDuration}
+          onSeek={this.props.onSeek}
+          controls={true}
+          url={url?.toString()}
+        />
+      </React.Suspense>
     )
   }
 }
