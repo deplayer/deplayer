@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { appStoreFor, makeTestStore, type TestLiveStore } from '../../../test-utils/liveStore'
 import { events } from '../schema'
-import { useRecentlyPlayed, useSearchMediaIds } from './useMedia'
+import { useMediaMapForIds, useRecentlyPlayed, useSearchMediaIds } from './useMedia'
 
 let store: TestLiveStore
 
@@ -51,5 +51,28 @@ describe('LiveStore media hooks against real query shapes', () => {
 
     const { result } = renderHook(() => useRecentlyPlayed())
     expect(result.current.map((m) => m.id)).toEqual(['m1', 'm2'])
+  })
+
+  it('useMediaMapForIds returns the requested rows with JSON columns parsed', () => {
+    store.commit(events.mediaUpdated({ id: 'm1', stream: { local: { service: 'local', uris: [] } }, cover: { thumbnailUrl: 't.jpg' } }))
+    const { result } = renderHook(() => useMediaMapForIds(['m1', 'm3', 'missing']))
+    expect(Object.keys(result.current).sort()).toEqual(['m1', 'm3'])
+    expect(result.current.m1.title).toBe('Blue Song')
+    expect(result.current.m1.stream).toEqual({ local: { service: 'local', uris: [] } })
+    expect(result.current.m1.cover).toEqual({ thumbnailUrl: 't.jpg' })
+  })
+
+  it('useMediaMapForIds keeps unchanged rows identical and replaces changed ones', () => {
+    const { result, rerender } = renderHook(({ ids }) => useMediaMapForIds(ids), { initialProps: { ids: ['m1', 'm2'] } })
+    const first = result.current
+
+    // Window moves: m2 stays in it and keeps its object.
+    rerender({ ids: ['m2', 'm3'] })
+    expect(result.current.m2).toBe(first.m2)
+
+    store.commit(events.mediaUpdated({ id: 'm2', title: 'Renamed' }))
+    rerender({ ids: ['m2', 'm3'] })
+    expect(result.current.m2).not.toBe(first.m2)
+    expect(result.current.m2.title).toBe('Renamed')
   })
 })

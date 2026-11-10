@@ -1,8 +1,8 @@
 import { useAppStore } from '../store'
-import { queryDb } from '@livestore/livestore'
+import { queryDb, Schema } from '@livestore/livestore'
 import { tables } from '../schema'
 import { NO_MATCH_ID } from '../query'
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { buildCollectionClauses, collectionAllIdsQuery, parseIds, type Filter } from '../collection/filter'
 import { useFavoriteIds } from './useFavorites'
 
@@ -368,31 +368,52 @@ export const useMediaMapForIds = (ids: string[]) => {
     )
   }
 
-  // Only query if we have valid IDs
-  const shouldQuery = validIds.length > 0
+  // Raw SQL with a pass-through schema: the query builder's result schema
+  // decodes every column of every row through Effect Schema on each run,
+  // which dominated the cost of the queue's scroll window. JSON columns are
+  // parsed by rawToMediaRow instead, and only for rows that changed.
+  const query = useMemo(() => queryDb({
+    query: validIds.length > 0
+      ? `SELECT * FROM media WHERE id IN (${validIds.map(() => '?').join(',')})`
+      : 'SELECT * FROM media WHERE id = ?',
+    bindValues: validIds.length > 0 ? validIds : [NO_MATCH_ID],
+    schema: RAW_ROWS,
+    queriedTables: MEDIA_TABLE,
+  }), [validIds])
 
-  const query = useMemo(() => {
-    if (!shouldQuery) {
-      return queryDb(tables.media.select().where('id', '=', NO_MATCH_ID))
-    }
-    return queryDb(
-      tables.media
-        .select()
-        .where({ id: { op: 'IN', value: validIds } })
-    )
-  }, [shouldQuery, validIds])
-  
-  const rawMedia = store.useQuery(query)
-  
+  // SELECT * on `media` yields one object of primitive cells per row.
+  const rawMedia = store.useQuery(query) as ReadonlyArray<MediaCells>
+
+  // Reuse the parsed MediaRow of a row whose cells are unchanged, so a moving
+  // window (or an unrelated write) keeps row identities and memoized rows
+  // skip re-rendering.
+  const parsedRef = useRef(new Map<string, ParsedMediaRow>())
   return useMemo(() => {
+    const previous = parsedRef.current
+    const next = new Map<string, ParsedMediaRow>()
     const map: Record<string, MediaRow> = {}
-    if (Array.isArray(rawMedia)) {
-      rawMedia.forEach((item: Record<string, unknown>) => {
-        const row = rawToMediaRow(item)
-        if (row) map[row.id] = row
-      })
+    for (const cells of rawMedia) {
+      const id = String(cells.id)
+      const cached = previous.get(id)
+      const entry = cached && sameCells(cached.cells, cells) ? cached : { cells, row: rawToMediaRow(cells) }
+      if (!entry.row) continue
+      next.set(id, entry)
+      map[id] = entry.row
     }
+    parsedRef.current = next
     return map
   }, [rawMedia])
+}
+
+const RAW_ROWS = Schema.Array(Schema.Unknown)
+const MEDIA_TABLE = new Set(['media'])
+
+type MediaCells = Readonly<Record<string, string | number | null>>
+type ParsedMediaRow = { cells: MediaCells; row: MediaRow | null }
+
+/** SQLite cells are primitives, so a shallow comparison is exact. */
+const sameCells = (a: MediaCells, b: MediaCells) => {
+  for (const key in b) if (a[key] !== b[key]) return false
+  return true
 }
 

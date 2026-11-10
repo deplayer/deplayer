@@ -1,4 +1,7 @@
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
+import type { IconDefinition } from "@fortawesome/fontawesome-svg-core"
+// FontAwesome's own sizing/alignment rules for `svg-inline--fa`. The runtime
+// that normally injects them is no longer used (see Icon below).
+import "@fortawesome/fontawesome-svg-core/styles.css"
 import {
   faSync,
   faStream,
@@ -149,14 +152,29 @@ type Props = {
   onClick?: () => void
 }
 
-const Icon = (props: Props) => {
+/**
+ * Renders the icon's path as a plain inline SVG with FontAwesome's markup and
+ * classes. FontAwesomeIcon rebuilt the SVG through the FontAwesome runtime on
+ * every render, which was a large share of the cost of mounting list rows
+ * while scrolling.
+ */
+const Icon = ({ icon, className, fixedWidth, onClick }: Props) => {
+  const definition: IconDefinition = icons[icon]
+  const [width, height, , , path] = definition.icon
   return (
-    <FontAwesomeIcon
-      onClick={props.onClick}
-      className={props.className || ''}
-      icon={icons[props.icon]}
-      fixedWidth={props.fixedWidth}
-    />
+    <svg
+      aria-hidden='true'
+      focusable='false'
+      data-prefix={definition.prefix}
+      data-icon={definition.iconName}
+      role='img'
+      xmlns='http://www.w3.org/2000/svg'
+      viewBox={`0 0 ${width} ${height}`}
+      className={`svg-inline--fa fa-${definition.iconName}${fixedWidth ? ' fa-fw' : ''}${className ? ` ${className}` : ''}`}
+      onClick={onClick}
+    >
+      <path fill='currentColor' d={Array.isArray(path) ? path.join(' ') : path} />
+    </svg>
   )
 }
 
