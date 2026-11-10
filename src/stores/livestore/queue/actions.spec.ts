@@ -77,7 +77,7 @@ function bindsFromHash(hash: string): unknown[] {
     })
 }
 
-function routeQuery(fix: QueueFixture, def: QueryDef): Record<string, unknown>[] {
+function routeQuery(fix: QueueFixture, def: QueryDef): unknown[] {
   const label = def.label ?? ''
   const binds = bindsFromHash(def.hash ?? '')
   const ordered = fix.ordered ?? []
@@ -101,9 +101,9 @@ function routeQuery(fix: QueueFixture, def: QueryDef): Record<string, unknown>[]
     if (ordered.length === 0) return []
     return [makeItemRow(ordered.length - 1, ordered[ordered.length - 1]!)]
   }
-  if (label.includes('FROM \'queue_items\'')) {
-    // Only the ordered list is materialized as rows.
-    return ordered.map((t, i) => makeItemRow(i, t))
+  if (label.includes('json_group_array(trackId')) {
+    // The ids query maps its single aggregated row to the ordered id list.
+    return ordered
   }
   throw new Error(`Unrouted query: ${label}`)
 }

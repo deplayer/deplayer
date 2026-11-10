@@ -14,7 +14,7 @@ import { useMemo } from 'react'
 import { queryDb } from '@livestore/livestore'
 import { useAppStore } from '../store'
 import { tables } from '../schema'
-import { assembleQueueState } from './storeReaders'
+import { assembleQueueState, queueTrackIdsQuery } from './storeReaders'
 import type { QueueState } from './types'
 
 /**
@@ -39,18 +39,11 @@ export const useQueue = (queueId = 'default'): QueueState | null => {
         .limit(1)
     )
   )
-  const itemResult = store.useQuery(
-    queryDb(
-      tables.queueItems
-        .select('list', 'position', 'trackId')
-        .where('queueId', '=', queueId)
-        .orderBy('position', 'asc')
-    )
-  )
+  const trackIds = store.useQuery(queueTrackIdsQuery(queueId))
   // Keep the QueueState identity while both query results are unchanged:
   // consumers (queue rows, rowRenderer deps) compare it by reference.
   const head = headResult[0]
-  return useMemo(() => assembleQueueState(head, itemResult), [head, itemResult])
+  return useMemo(() => assembleQueueState(head, trackIds), [head, trackIds])
 }
 
 /**

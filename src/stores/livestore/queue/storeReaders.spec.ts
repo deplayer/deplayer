@@ -10,8 +10,7 @@ import type { Mock } from 'vitest'
 import type { LiveStore } from '../accessor'
 import { readQueue, resolveCurrentPlayingSongId, assembleQueueState } from './storeReaders'
 import { encodePermutation, permutationOf } from './resolution'
-import { ORDERED_LIST } from './types'
-import type { QueueHeadRow, QueueItemRow } from './types'
+import type { QueueHeadRow } from './types'
 
 interface FakeStore {
   query: Mock
@@ -33,14 +32,6 @@ const makeHead = (overrides: Record<string, unknown> = {}) => ({
   randomOrder: null,
   updatedAt: new Date(),
   ...overrides,
-})
-
-const makeItemRow = (position: number, trackId: string) => ({
-  id: `default:${ORDERED_LIST}:${position}`,
-  queueId: 'default',
-  list: ORDERED_LIST,
-  position,
-  trackId,
 })
 
 /**
@@ -67,14 +58,14 @@ function withPermutation(fix: QueueFixture): QueueFixture {
  * Route a queryDb def (label = generated SQL) against the fixture. Used by
  * `readQueue`, which issues a head query and an items query.
  */
-function routeDefQuery(fix: QueueFixture, def: { label?: string; hash?: string }): Record<string, unknown>[] {
+function routeDefQuery(fix: QueueFixture, def: { label?: string; hash?: string }): unknown[] {
   const label = def.label ?? ''
   if (label.includes('FROM \'queue\' WHERE "id"')) {
     return fix.head ? [fix.head] : []
   }
-  if (label.includes('FROM \'queue_items\'')) {
-    // Only the ordered list is materialized as rows.
-    return (fix.ordered ?? []).map((t, i) => makeItemRow(i, t))
+  if (label.includes('json_group_array(trackId')) {
+    // The ids query maps its single aggregated row to the ordered id list.
+    return fix.ordered ?? []
   }
   throw new Error(`Unrouted query: ${label}`)
 }
@@ -190,7 +181,7 @@ describe('readQueue', () => {
 
 describe('assembleQueueState memoization', () => {
   const head = makeHead() as unknown as QueueHeadRow
-  const rows = [makeItemRow(0, 'a'), makeItemRow(1, 'b')] as unknown as QueueItemRow[]
+  const rows = ['a', 'b']
 
   it('returns the same object for the same input references', () => {
     // useQuery hands back stable references across re-renders that the query
