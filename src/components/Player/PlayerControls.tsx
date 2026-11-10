@@ -12,7 +12,7 @@ import { State as SettingsState } from '../../reducers/settings'
 import type { QueueState } from '../../stores/livestore/queue'
 import Controls from './Controls'
 import Cover from './Cover'
-import ProgressBar from './ProgressBar'
+import ProgressBar, { type ProgressBarProps } from './ProgressBar'
 import WebtorrentPlayer from './CustomPlayers/WebtorrentPlayer'
 import PeerStreamPlayer from './CustomPlayers/PeerStreamPlayer'
 import DigitalScreen from './DigitalScreen'
@@ -20,6 +20,14 @@ import * as types from '../../constants/ActionTypes'
 import PlayerRefService from '../../services/PlayerRefService'
 import MediaSessionService from '../../services/MediaSessionService'
 import type { MediaRow } from '../../types/media'
+import { usePlaybackProgress } from '../../stores/playbackProgressStore'
+
+/** The progress bar is the only part of the bar that follows each progress tick. */
+const LiveProgressBar = (props: Omit<ProgressBarProps, 'current' | 'buffered'>) => {
+  const playedSeconds = usePlaybackProgress((s) => s.playedSeconds)
+  const loadedSeconds = usePlaybackProgress((s) => s.loadedSeconds)
+  return <ProgressBar {...props} current={playedSeconds * 1000} buffered={loadedSeconds * 1000} />
+}
 
 // Add custom players to ReactPlayer with proper type casting
 ReactPlayer.addCustomPlayer(WebtorrentPlayer as unknown as ReactPlayer)
@@ -48,10 +56,6 @@ interface Props {
 
 interface State {
   timeShown: number;
-  played: number;
-  loaded: number;
-  playedSeconds: number;
-  loadedSeconds: number;
 }
 
 /**
@@ -88,10 +92,6 @@ class PlayerControls extends React.Component<Props, State> {
   private playerRef: React.RefObject<ReactPlayer | null>;
   public state: State = {
     timeShown: 0,
-    played: 0,
-    loaded: 0,
-    playedSeconds: 0,
-    loadedSeconds: 0
   };
 
   constructor(props: Props) {
@@ -209,16 +209,8 @@ class PlayerControls extends React.Component<Props, State> {
     const seekValue = Array.isArray(value) ? value[0] : value;
     // seekValue is in milliseconds, convert to seconds for the player
     const seekSeconds = seekValue / 1000;
-    
-    this.setState({ 
-      playedSeconds: seekSeconds,
-      played: seekSeconds / this.props.player.duration
-    }, () => {
-      
-      if (this.playerRef.current) {
-        this.playerRef.current.seekTo(seekSeconds);
-      }
-    });
+    usePlaybackProgress.getState().setPlayed(seekSeconds)
+    this.playerRef.current?.seekTo(seekSeconds)
   }
 
   onProgress = (state: { played: number; loaded: number; playedSeconds: number; loadedSeconds: number }): void => {
@@ -235,12 +227,7 @@ class PlayerControls extends React.Component<Props, State> {
       this.props.dispatch({ type: types.CLEAR_PLAYER_ERRORS })
     }
 
-    this.setState({
-      played: state.played,
-      loaded: state.loaded,
-      playedSeconds: state.playedSeconds,
-      loadedSeconds: state.loadedSeconds
-    });
+    usePlaybackProgress.getState().setProgress(state.playedSeconds, state.loadedSeconds)
 
     const internal = this.playerRef.current?.getInternalPlayer()
     const playbackRate = internal instanceof HTMLMediaElement ? internal.playbackRate : 1
@@ -296,11 +283,6 @@ class PlayerControls extends React.Component<Props, State> {
       duration,
       volume
     } = this.props.player
-
-    const {
-      playedSeconds,
-      loadedSeconds
-    } = this.state
 
     const currentPlayingId = this.props.queue?.currentTrackId
     const { streamUri } = this.props.player
@@ -423,10 +405,8 @@ class PlayerControls extends React.Component<Props, State> {
               >
                 <div key='player-controls' className={playerControlsClassnames} style={{ zIndex: 103 }}>
                   <div className='absolute w-full md:top-0 pointer-events-none' style={{ zIndex: 151 }}>
-                    <ProgressBar
+                    <LiveProgressBar
                       total={duration * 1000}
-                      current={playedSeconds * 1000}
-                      buffered={loadedSeconds * 1000}
                       dispatch={this.props.dispatch}
                       onChange={this.onSeekChange}
                       onAfterChange={this.onSeekMouseUp}
@@ -437,7 +417,6 @@ class PlayerControls extends React.Component<Props, State> {
                     <div className='flex justify-between items-center w-full'>
                       <div className='flex w-full'>
                         <DigitalScreen
-                          playedSeconds={playedSeconds}
                           duration={duration}
                           currentPlaying={currentPlaying}
                           repeat={this.props.queue?.repeat}

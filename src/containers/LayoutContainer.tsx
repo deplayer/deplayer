@@ -46,8 +46,11 @@ const Layout = ({ children }: LayoutProps) => {
   const background = backgroundImage && (
     <>
       <div className='bg-handler before:bg-base-200/70'></div>
+      {/* No `glass` class here: its backdrop-filter blurred the whole viewport
+          again on every frame (it sits at the bottom, so there is nothing
+          behind it to blur) and capped scrolling at ~20 fps. */}
       <div
-        className='absolute w-full h-full bg-cover bg-center bg-no-repeat bg-fixed glass'
+        className='absolute w-full h-full bg-cover bg-center bg-no-repeat bg-fixed'
         style={{ backgroundImage: `url(${backgroundImage})`, filter: 'blur(10px)' }}
       />
     </>

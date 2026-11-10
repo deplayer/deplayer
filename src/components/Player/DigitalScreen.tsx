@@ -2,9 +2,9 @@ import { I18n } from 'react-redux-i18n'
 import { Link } from 'react-router-dom'
 import { getDurationStr } from '../../utils/timeFormatter'
 import Icon from '../common/Icon'
+import { usePlaybackProgress } from '../../stores/playbackProgressStore'
 
 type DigitalScreenProps = {
-  playedSeconds: number,
   duration: number,
   currentPlaying?: {
     id: string,
@@ -16,8 +16,14 @@ type DigitalScreenProps = {
   shuffle?: boolean
 }
 
+/** Elapsed time follows every progress tick; the rest of the screen does not. */
+const ElapsedTime = () => {
+  const playedSeconds = usePlaybackProgress((s) => s.playedSeconds)
+  return <>{getDurationStr(playedSeconds * 1000)}</>
+}
+
 const DigitalScreen = (props: DigitalScreenProps) => {
-  const { playedSeconds, duration, currentPlaying, repeat, shuffle } = props;
+  const { duration, currentPlaying, repeat, shuffle } = props;
   
   return (
     <div className='flex w-full items-center relative px-4 md:px-0'>
@@ -44,7 +50,7 @@ const DigitalScreen = (props: DigitalScreenProps) => {
       {/* Right-aligned duration with mode indicators */}
       <div className='ml-auto pl-4 text-primary/60 hover:text-primary/50 hidden md:flex flex-col gap-1 pr-4 mr-3 p-1 border-r border-base-content/20'>
         <div className='digital-font text-right font-bold'>
-          {getDurationStr(playedSeconds * 1000)}
+          <ElapsedTime />
           -{getDurationStr(duration * 1000)}
         </div>
         { (repeat || shuffle) && (

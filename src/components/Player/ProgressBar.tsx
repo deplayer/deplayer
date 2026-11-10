@@ -2,7 +2,7 @@ import { Dispatch } from 'redux'
 import Range from 'rc-slider'
 import 'rc-slider/assets/index.css'
 
-type Props = {
+export type ProgressBarProps = {
   total: number, // Milliseconds
   dispatch: Dispatch,
   onChange?: (value: number | number[]) => void,
@@ -11,7 +11,7 @@ type Props = {
   buffered: number
 }
 
-const ProgressBar = (props: Props) => {
+const ProgressBar = (props: ProgressBarProps) => {
   // Calculate step as 1ms since we're working with millisecond precision
   const step = 1;
 
