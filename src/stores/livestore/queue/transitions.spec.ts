@@ -7,10 +7,11 @@
  * conscious decision and updated expectations here.
  */
 import { describe, it, expect } from 'vitest'
-import type { QueueState } from './types'
+import type { QueueState, QueueShuffleSeededEvent, QueueShuffleToggledEvent } from './types'
 import {
   fisherYates,
   deriveCurrentTrackId,
+  shuffledIndices,
 } from './resolution'
 import {
   playAll,
@@ -37,6 +38,12 @@ const makeState = (overrides: Partial<QueueState> = {}): QueueState => ({
 const rng = (values: number[]) => {
   let i = 0
   return () => values[i++] ?? 0
+}
+
+/** Narrow toggleShuffle's result to the enable (seeded) event. */
+const seeded = (event: QueueShuffleSeededEvent | QueueShuffleToggledEvent | null) => {
+  if (!event || !('seed' in event)) throw new Error('expected a QueueShuffleSeeded event')
+  return event
 }
 
 describe('deriveCurrentTrackId', () => {
@@ -89,6 +96,18 @@ describe('fisherYates', () => {
   })
 })
 
+describe('shuffledIndices', () => {
+  it('is a permutation of every ordered index', () => {
+    const order = shuffledIndices(500, 12345)
+    expect([...order].sort((a, b) => a - b)).toEqual(Array.from({ length: 500 }, (_, i) => i))
+  })
+
+  it('gives the same order for the same seed and a different order for another seed', () => {
+    expect(shuffledIndices(100, 42)).toEqual(shuffledIndices(100, 42))
+    expect(shuffledIndices(100, 42)).not.toEqual(shuffledIndices(100, 43))
+  })
+})
+
 describe('playAll', () => {
   it('returns null for an empty track list', () => {
     expect(playAll([])).toBeNull()
@@ -118,32 +137,26 @@ describe('addToQueue', () => {
 
   it('creates a fresh queue with no randomTrackIds key when there is no current queue', () => {
     const event = addToQueue(null, ['a', 'b'])
-    expect(event).not.toBeNull()
-    if (event === null) return
-    expect(event.id).toBe('default')
-    expect(event.trackIds).toEqual(['a', 'b'])
-    expect(event.currentPlaying).toBeUndefined()
-    expect(Object.keys(event)).not.toContain('randomTrackIds')
-  })
-
-  it('appends to the end of an existing queue, preserving position and flags (suspected bug #1: randomTrackIds omitted)', () => {
-    const event = addToQueue(makeState({ currentPlaying: 1, shuffle: true, repeat: true }), ['d'])
-    expect(event).toEqual({
-      id: 'default',
-      trackIds: ['a', 'b', 'c', 'd'],
-      currentPlaying: 1,
-      shuffle: true,
-      repeat: true,
-    })
-    // The materializer's onConflict resets randomTrackIds to [] when the key
-    // is absent — the shuffle order is wiped while shuffle stays true.
+    expect(event).toEqual({ id: 'default', trackIds: ['a', 'b'], currentPlaying: undefined, shuffle: false, repeat: false })
     expect(Object.keys(event!)).not.toContain('randomTrackIds')
   })
 
-  it('appends with a null currentPlaying as undefined', () => {
+  it('appends to an existing queue with an insert carrying only the new tracks', () => {
+    const event = addToQueue(makeState({ currentPlaying: 1, shuffle: true, repeat: true }), ['d', 'e'])
+    // Suspected bug #1: the insert clears the shuffle order, so the current
+    // track resolves against the ordered list.
+    expect(event).toEqual({
+      queueId: 'default',
+      position: 3,
+      trackIds: ['d', 'e'],
+      currentPlaying: 1,
+      currentTrackId: 'b',
+    })
+  })
+
+  it('appends with a null currentPlaying as undefined and no current track', () => {
     const event = addToQueue(makeState({ currentPlaying: null }), ['d'])
-    expect(event?.trackIds).toEqual(['a', 'b', 'c', 'd'])
-    expect(event?.currentPlaying).toBeUndefined()
+    expect(event).toEqual({ queueId: 'default', position: 3, trackIds: ['d'], currentPlaying: undefined, currentTrackId: null })
   })
 })
 
@@ -164,34 +177,36 @@ describe('addNext', () => {
     })
   })
 
-  it('inserts after the currently playing track in an unshuffled queue', () => {
+  it('inserts after the currently playing track', () => {
     const result = addNext(makeState({ currentPlaying: 1 }), ['d'])
     expect(result?.event).toEqual({
-      id: 'default',
-      trackIds: ['a', 'b', 'd', 'c'],
+      queueId: 'default',
+      position: 2,
+      trackIds: ['d'],
       currentPlaying: 1,
-      shuffle: false,
-      repeat: false,
+      currentTrackId: 'b',
     })
     expect(result?.firstTrackId).toBeNull()
   })
 
-  it('inserts using the plain-list index in a shuffled queue (randomTrackIds omitted)', () => {
+  it('inserts using the plain-list index in a shuffled queue', () => {
     const result = addNext(
       makeState({ shuffle: true, randomTrackIds: ['c', 'a', 'b'], currentPlaying: 1 }),
       ['d']
     )
-    // cp=1 → insertPosition=2 in the plain list; the shuffled order is not touched.
-    expect(result?.event?.trackIds).toEqual(['a', 'b', 'd', 'c'])
-    expect(Object.keys(result?.event ?? {})).not.toContain('randomTrackIds')
-    expect(result?.event?.shuffle).toBe(true)
+    // cp=1 → insert at plain-list position 2; the current track resolves
+    // against the ordered list because the insert clears the shuffle order.
+    expect(result?.event).toMatchObject({ position: 2, trackIds: ['d'], currentTrackId: 'b' })
   })
 
   it('inserts at the front when there is no current position', () => {
     const result = addNext(makeState({ currentPlaying: null }), ['d'])
-    // cp=null → insertPosition=0, i.e. before the first track.
-    expect(result?.event?.trackIds).toEqual(['d', 'a', 'b', 'c'])
-    expect(result?.event?.currentPlaying).toBeUndefined()
+    expect(result?.event).toMatchObject({ position: 0, trackIds: ['d'], currentTrackId: null })
+  })
+
+  it('clamps the insert position to the end of the list', () => {
+    const result = addNext(makeState({ currentPlaying: 9 }), ['d'])
+    expect(result?.event).toMatchObject({ position: 3 })
   })
 })
 
@@ -200,41 +215,26 @@ describe('removeFromQueue', () => {
     expect(removeFromQueue(null, 'a')).toBeNull()
   })
 
-  it('removes all occurrences of the track', () => {
-    const event = removeFromQueue(makeState({ trackIds: ['a', 'b', 'a', 'c'], currentPlaying: 0 }), 'a')
-    expect(event?.trackIds).toEqual(['b', 'c'])
+  it('removes the track and resolves the current track in the remaining list', () => {
+    const event = removeFromQueue(makeState({ trackIds: ['a', 'b', 'a', 'c'], currentPlaying: 1 }), 'a')
+    expect(event).toEqual({ queueId: 'default', trackId: 'a', currentPlaying: 1, currentTrackId: 'c' })
   })
 
   it('clamps currentPlaying when the removal leaves it out of range', () => {
     const event = removeFromQueue(makeState({ trackIds: ['a', 'b', 'c'], currentPlaying: 2 }), 'c')
-    expect(event?.trackIds).toEqual(['a', 'b'])
-    expect(event?.currentPlaying).toBe(1)
+    expect(event).toMatchObject({ currentPlaying: 1, currentTrackId: 'b' })
   })
 
   it('sets currentPlaying to undefined when the queue becomes empty', () => {
     const event = removeFromQueue(makeState({ trackIds: ['a'], currentPlaying: 0 }), 'a')
-    expect(event?.trackIds).toEqual([])
     // null is normalized to undefined in the event payload (?? undefined).
     expect(event?.currentPlaying).toBeUndefined()
+    expect(event?.currentTrackId).toBeNull()
   })
 
-  it('clamps currentPlaying when the removal shifts the position down', () => {
-    const event = removeFromQueue(makeState({ trackIds: ['a', 'b', 'c'], currentPlaying: 2 }), 'a')
-    expect(event?.trackIds).toEqual(['b', 'c'])
-    // cp=2 >= new length 2 → clamped to 1 (the same song, now at index 1).
-    expect(event?.currentPlaying).toBe(1)
-  })
-
-  it('commits an unchanged event when the track is not in the queue', () => {
+  it('commits an event when the track is not in the queue', () => {
     const event = removeFromQueue(makeState({ currentPlaying: 1 }), 'z')
-    expect(event).toEqual({
-      id: 'default',
-      trackIds: ['a', 'b', 'c'],
-      currentPlaying: 1,
-      shuffle: false,
-      repeat: false,
-    })
-    expect(Object.keys(event!)).not.toContain('randomTrackIds')
+    expect(event).toEqual({ queueId: 'default', trackId: 'z', currentPlaying: 1, currentTrackId: 'b' })
   })
 })
 
@@ -250,30 +250,19 @@ describe('toggleShuffle', () => {
     expect(toggleShuffle(makeState({ trackIds: [], randomTrackIds: [] }), false)).toBeNull()
   })
 
-  it('enables shuffle with a deterministic permutation of ordered indices and remaps currentPlaying to the same song', () => {
-    const event = toggleShuffle(makeState({ currentPlaying: 1 }), true, rng([0.5, 0.25]))
-    // fisherYates([0,1,2]) = [2,0,1] -> shuffled ids ['c','a','b'] ('b' moves 1 -> 2)
-    expect(event).toEqual({
-      queueId: 'default',
-      shuffle: true,
-      currentPlaying: 2,
-      randomOrder: [2, 0, 1],
-    })
+  it('enables shuffle with a seed and remaps currentPlaying onto the same song', () => {
+    const event = seeded(toggleShuffle(makeState({ trackIds: ['a', 'b', 'c', 'd', 'e'], currentPlaying: 1 }), true, () => 0.5))
+    expect(event.seed).toBe(2 ** 31)
+    expect(shuffledIndices(5, event.seed)[event.currentPlaying ?? -1]).toBe(1)
   })
 
   it('enabling shuffle on an already-shuffled queue anchors on trackIds (suspected bug #2, locked in)', () => {
     // Active song is randomTrackIds[1] = 'a'. Re-enabling shuffles the plain
     // list and anchors on trackIds[1] ('b'), so the playing song changes from
-    // 'a' to 'b'. The permutation is a fresh one over the plain list, not
-    // derived from the previous order.
+    // 'a' to 'b'.
     const state = makeState({ shuffle: true, randomTrackIds: ['c', 'a', 'b'], currentPlaying: 1 })
-    const event = toggleShuffle(state, true, rng([0.9, 0.9])) // identity permutation
-    expect(event).toEqual({
-      queueId: 'default',
-      shuffle: true,
-      currentPlaying: 1,
-      randomOrder: [0, 1, 2],
-    })
+    const event = seeded(toggleShuffle(state, true, () => 0.25))
+    expect(shuffledIndices(3, event.seed)[event.currentPlaying ?? -1]).toBe(1)
   })
 
   it('disables shuffle by remapping the shuffled position back to the plain-list index and clearing the permutation', () => {
@@ -294,9 +283,7 @@ describe('toggleShuffle', () => {
       makeState({ shuffle: true, randomTrackIds: ['b', 'c', 'a'], currentPlaying: null }),
       false
     )
-    expect(event?.randomOrder).toEqual([])
-    expect(event?.currentPlaying).toBeUndefined()
-    expect(event?.shuffle).toBe(false)
+    expect(event).toEqual({ queueId: 'default', shuffle: false, currentPlaying: undefined, randomOrder: [] })
   })
 
   it('disables shuffle with an out-of-range currentPlaying', () => {
@@ -304,13 +291,11 @@ describe('toggleShuffle', () => {
       makeState({ shuffle: true, randomTrackIds: ['b', 'c'], trackIds: ['a', 'b', 'c'], currentPlaying: 5 }),
       false
     )
-    expect(event?.randomOrder).toEqual([])
-    expect(event?.currentPlaying).toBe(5)
-    expect(event?.shuffle).toBe(false)
+    expect(event).toEqual({ queueId: 'default', shuffle: false, currentPlaying: 5, randomOrder: [] })
   })
 
   it('emits a head-only event that cannot clobber repeat', () => {
-    const on = toggleShuffle(makeState({ repeat: true }), true, rng([0.5, 0.25]))
+    const on = toggleShuffle(makeState({ repeat: true }), true, () => 0.5)
     expect(on).not.toHaveProperty('repeat')
     const off = toggleShuffle(
       makeState({ shuffle: true, randomTrackIds: ['b', 'c', 'a'], currentPlaying: 1, repeat: true }),

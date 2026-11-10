@@ -8,7 +8,8 @@ import { Events, Schema } from '@livestore/livestore'
 
 export const queueEvents = {
   /**
-   * Fired when the entire queue is updated
+   * Replaces the whole queue (play all, first tracks into an empty queue).
+   * Edits to an existing queue use the incremental events below.
    */
   queueUpdated: Events.synced({
     name: 'v1.QueueUpdated',
@@ -19,6 +20,33 @@ export const queueEvents = {
       currentPlaying: Schema.optional(Schema.Number),
       shuffle: Schema.Boolean,
       repeat: Schema.Boolean,
+    }),
+  }),
+
+  /**
+   * Tracks inserted into an existing queue at `position` (append when
+   * `position` is the list length). Carries only the new track ids, so adding
+   * an album to a 60k queue no longer re-sends and rewrites the whole list.
+   */
+  queueTracksInserted: Events.synced({
+    name: 'v1.QueueTracksInserted',
+    schema: Schema.Struct({
+      queueId: Schema.String,
+      position: Schema.Number,
+      trackIds: Schema.Array(Schema.String),
+      currentPlaying: Schema.optional(Schema.Number),
+      currentTrackId: Schema.NullOr(Schema.String),
+    }),
+  }),
+
+  /** Every occurrence of a track removed from the queue. */
+  queueTrackRemoved: Events.synced({
+    name: 'v1.QueueTrackRemoved',
+    schema: Schema.Struct({
+      queueId: Schema.String,
+      trackId: Schema.String,
+      currentPlaying: Schema.optional(Schema.Number),
+      currentTrackId: Schema.NullOr(Schema.String),
     }),
   }),
 
@@ -57,6 +85,20 @@ export const queueEvents = {
       shuffle: Schema.Boolean,
       currentPlaying: Schema.optional(Schema.Number),
       randomOrder: Schema.optional(Schema.Array(Schema.Number)),
+    }),
+  }),
+
+  /**
+   * Shuffle enabled. The materializer derives the order from `seed` and the
+   * queue length (`shuffledIndices`), so the event is constant-size.
+   * QueueShuffleToggled still disables shuffle and replays older events.
+   */
+  queueShuffleSeeded: Events.synced({
+    name: 'v1.QueueShuffleSeeded',
+    schema: Schema.Struct({
+      queueId: Schema.String,
+      seed: Schema.Number,
+      currentPlaying: Schema.optional(Schema.Number),
     }),
   }),
 

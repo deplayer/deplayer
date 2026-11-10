@@ -102,6 +102,28 @@ export function fisherYates<T>(array: readonly T[], random: () => number): T[] {
 }
 
 /**
+ * The shuffle order for a queue of `length` tracks, derived from `seed`.
+ *
+ * Shuffle events carry the seed, not the permutation: the transition (to
+ * re-index the current song) and the materializer (to store the order) both
+ * rebuild the same permutation from it, so the event stays a few bytes for
+ * any queue length. Uses mulberry32, so the order is identical on every
+ * device and on eventlog replay. Changing this function changes the order of
+ * already-shuffled queues on rematerialization.
+ */
+export function shuffledIndices(length: number, seed: number): number[] {
+  let state = seed >>> 0
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  return fisherYates(Array.from({ length }, (_, i) => i), random)
+}
+
+/**
  * Ordered-index permutation helpers.
  *
  * The shuffle order is persisted as a permutation of *indices* into the

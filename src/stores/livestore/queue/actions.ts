@@ -61,12 +61,12 @@ export const addToQueueAction = async (store: LiveStore, trackIds: string[]) => 
   const ev = addToQueue(current, trackIds)
   if (!ev) return
 
-  if (current === null) {
+  if ('position' in ev) {
+    // Append path awaits the commit (preserved from current code).
+    await store.commit(queueEvents.queueTracksInserted(ev))
+  } else {
     // Fresh-create path commits without await (preserved from current code).
     store.commit(queueEvents.queueUpdated(ev))
-  } else {
-    // Append path awaits the commit (preserved from current code).
-    await store.commit(queueEvents.queueUpdated(ev))
   }
 }
 
@@ -85,7 +85,7 @@ export const addNextAction = async (store: LiveStore, trackIds: string[]) => {
   const current = await readQueue(store)
   const r = addNext(current, trackIds)
   if (r) {
-    await store.commit(queueEvents.queueUpdated(r.event))
+    await store.commit('position' in r.event ? queueEvents.queueTracksInserted(r.event) : queueEvents.queueUpdated(r.event))
     return r.firstTrackId
   }
   return null
@@ -103,7 +103,7 @@ export const removeFromQueueAction = async (store: LiveStore, trackId: string) =
   // matching the current action which has no absence guard.
   const ev = removeFromQueue(current, trackId)
   if (ev) {
-    await store.commit(queueEvents.queueUpdated(ev))
+    await store.commit(queueEvents.queueTrackRemoved(ev))
   }
 }
 
@@ -138,9 +138,8 @@ export const toggleShuffleAction = async (store: LiveStore, shuffle: boolean) =>
   }
 
   const ev = toggleShuffle(current, shuffle)
-  if (ev) {
-    await store.commit(queueEvents.queueShuffleToggled(ev))
-  }
+  if (!ev) return
+  await store.commit('seed' in ev ? queueEvents.queueShuffleSeeded(ev) : queueEvents.queueShuffleToggled(ev))
 }
 
 /**

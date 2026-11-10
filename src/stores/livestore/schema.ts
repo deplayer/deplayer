@@ -1,6 +1,16 @@
 // ============================================================================
 // SCHEMA VERSION HISTORY
 // ============================================================================
+// v0.8  (2026-11-10) Incremental queue events. Edits to an existing queue
+//         commit QueueTracksInserted / QueueTrackRemoved (only the changed
+//         track ids; rows after the edit shift `position` in SQL) and
+//         enabling shuffle commits QueueShuffleSeeded (a seed; the order is
+//         shuffledIndices(length, seed)). QueueUpdated remains for replacing
+//         the queue, and all older events keep their materializers, so
+//         existing eventlogs replay unchanged. Inserted rows take ids from
+//         the event sequence number, so queue_items ids no longer encode the
+//         position. Clients older than this version cannot apply the new
+//         events.
 // v0.7  (2026-09-21) Shuffle order moved out of queue_items into a
 //         `randomOrder` permutation blob on the queue head row. queue_items
 //         now holds only the ordered list, and QueueShuffleToggled updates
@@ -32,7 +42,7 @@ import { favoriteEvents } from './events/favorites'
 import { lyricsEvents } from './events/lyrics'
 import { settingsEvents } from './events/settings'
 import { syncEvents } from './events/sync'
-import { deriveCurrentTrackId, encodePermutation, ORDERED_LIST, permutationOf } from './queue'
+import { deriveCurrentTrackId, encodePermutation, ORDERED_LIST, permutationOf, shuffledIndices } from './queue'
 import { normalizeGenres } from '../../utils/genres'
 
 // ============================================================================
@@ -351,6 +361,19 @@ const syncStateUpsert = (id: string, s: { lastSyncTimestamp: string; lastKnownCo
     .insert({ id, ...s, updatedAt: now })
     .onConflict('id', 'update', { ...s, updatedAt: now })
 }
+
+// Queue list-edit helpers (see the v1.QueueTracksInserted materializer).
+const QUEUE_ITEMS_WRITE: ReadonlySet<string> = new Set(['queue_items'])
+
+/**
+ * Head row after an insert/remove. Like the full-replace event these edits
+ * send no shuffle order, so the stored one is cleared (suspected bug #1 in
+ * queue/transitions.ts, preserved).
+ */
+const queueHeadAfterListEdit = (queueId: string, currentPlaying: number | undefined, currentTrackId: string | null) =>
+  tables.queue
+    .update({ currentPlaying: currentPlaying ?? null, currentTrackId, randomOrder: null, updatedAt: Date.now() })
+    .where('id', '=', queueId)
 
 const materializers = State.SQLite.materializers(events, {
   // Settings materializers
@@ -758,6 +781,51 @@ const materializers = State.SQLite.materializers(events, {
     ]
   },
 
+  // Incremental list edits. Only `position` moves, in SQL over the rows after
+  // the edit; no track list crosses into JS. Row ids are not positions here:
+  // inserted rows take the event's sequence number (unique in the eventlog,
+  // stable on replay), and rows that move keep their id. Nothing reads ids;
+  // they only have to be unique.
+  'v1.QueueTracksInserted': ({ queueId, position, trackIds, currentPlaying, currentTrackId }: { readonly queueId: string; readonly position: number; readonly trackIds: readonly string[]; readonly currentPlaying?: number; readonly currentTrackId: string | null }, { event }) => [
+    queueHeadAfterListEdit(queueId, currentPlaying, currentTrackId),
+    {
+      sql: 'UPDATE queue_items SET position = position + ? WHERE queueId = ? AND list = ? AND position >= ?',
+      bindValues: [trackIds.length, queueId, ORDERED_LIST, position],
+      writeTables: QUEUE_ITEMS_WRITE,
+    },
+    ...trackIds.map((trackId, i) =>
+      tables.queueItems.insert({
+        id: `${queueId}:e${event.seqNum.global}.${event.seqNum.client}:${i}`,
+        queueId,
+        list: ORDERED_LIST,
+        position: position + i,
+        trackId,
+      })
+    ),
+  ],
+
+  'v1.QueueTrackRemoved': ({ queueId, trackId, currentPlaying, currentTrackId }: { readonly queueId: string; readonly trackId: string; readonly currentPlaying?: number; readonly currentTrackId: string | null }, { query }) => {
+    const removed = (query({
+      query: 'SELECT position FROM queue_items WHERE queueId = $queueId AND list = $list AND trackId = $trackId ORDER BY position',
+      bindValues: { queueId, list: ORDERED_LIST, trackId },
+    }) as Array<{ position: number }>).map((row) => row.position)
+    // Rows between the j-th and (j+1)-th removed slot move up by j + 1: one
+    // range update per removed occurrence (usually one).
+    const closeGaps = removed.map((from, j) => ({
+      sql: 'UPDATE queue_items SET position = position - ? WHERE queueId = ? AND list = ? AND position > ? AND position < ?',
+      bindValues: [j + 1, queueId, ORDERED_LIST, from, removed[j + 1] ?? Number.MAX_SAFE_INTEGER],
+      writeTables: QUEUE_ITEMS_WRITE,
+    }))
+    return [
+      queueHeadAfterListEdit(queueId, currentPlaying, currentTrackId),
+      tables.queueItems.delete()
+        .where('queueId', '=', queueId)
+        .where('list', '=', ORDERED_LIST)
+        .where('trackId', '=', trackId),
+      ...closeGaps,
+    ]
+  },
+
   'v1.QueueCleared': ({ queueId }: { queueId: string }) => {
     const now = Date.now()
     return [
@@ -781,6 +849,23 @@ const materializers = State.SQLite.materializers(events, {
         currentPlaying: currentPlaying ?? null,
         randomOrder: shuffle ? encodePermutation(randomOrder ?? []) : null,
         updatedAt: now,
+      })
+      .where('id', '=', queueId)
+  },
+
+  'v1.QueueShuffleSeeded': ({ queueId, seed, currentPlaying }: { readonly queueId: string; readonly seed: number; readonly currentPlaying?: number }, { query }) => {
+    // The order is rebuilt from the seed over the queue length at this point
+    // of the eventlog, so replay reproduces it exactly.
+    const [row] = query({
+      query: 'SELECT COUNT(*) AS n FROM queue_items WHERE queueId = $queueId AND list = $list',
+      bindValues: { queueId, list: ORDERED_LIST },
+    }) as Array<{ n: number }>
+    return tables.queue
+      .update({
+        shuffle: true,
+        currentPlaying: currentPlaying ?? null,
+        randomOrder: encodePermutation(shuffledIndices(row?.n ?? 0, seed)),
+        updatedAt: Date.now(),
       })
       .where('id', '=', queueId)
   },

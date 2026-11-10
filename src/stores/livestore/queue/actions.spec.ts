@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { Mock } from 'vitest'
 import type { LiveStore } from '../accessor'
-import { encodePermutation, permutationOf } from './resolution'
+import { encodePermutation, permutationOf, shuffledIndices } from './resolution'
 import { ORDERED_LIST } from './types'
 import {
   addNextAction,
@@ -196,23 +196,21 @@ describe('queue actions', () => {
       resolveCommit()
     })
 
-    it('appends to existing tracks preserving currentPlaying and shuffle state', async () => {
+    it('appends to an existing queue with an insert event carrying only the new tracks', async () => {
       const store = makeStore({
         head: makeHead({ currentPlaying: 1, shuffle: true, repeat: true }),
         ordered: ['a', 'b', 'c'],
       })
       await addToQueueAction(store as unknown as LiveStore, ['d'])
       const [name, args] = committed(store)
-      expect(name).toBe('v1.QueueUpdated')
+      expect(name).toBe('v1.QueueTracksInserted')
       expect(args).toEqual({
-        id: 'default',
-        trackIds: ['a', 'b', 'c', 'd'],
+        queueId: 'default',
+        position: 3,
+        trackIds: ['d'],
         currentPlaying: 1,
-        shuffle: true,
-        repeat: true,
+        currentTrackId: 'b',
       })
-      // randomTrackIds intentionally omitted (locked suspected bug #1)
-      expect(args).not.toHaveProperty('randomTrackIds')
     })
 
     it('rejects when the commit fails', async () => {
@@ -240,9 +238,9 @@ describe('queue actions', () => {
       })
       const result = await addNextAction(store as unknown as LiveStore, ['d'])
       expect(result).toBeNull()
-      const [, args] = committed(store)
-      expect(args.trackIds).toEqual(['a', 'b', 'd', 'c'])
-      expect(args.currentPlaying).toBe(1)
+      const [name, args] = committed(store)
+      expect(name).toBe('v1.QueueTracksInserted')
+      expect(args).toMatchObject({ position: 2, trackIds: ['d'], currentPlaying: 1 })
     })
 
     it('inserts at index 0 when currentPlaying is null', async () => {
@@ -253,7 +251,7 @@ describe('queue actions', () => {
       const result = await addNextAction(store as unknown as LiveStore, ['d'])
       expect(result).toBeNull()
       const [, args] = committed(store)
-      expect(args.trackIds).toEqual(['d', 'a', 'b', 'c'])
+      expect(args).toMatchObject({ position: 0, trackIds: ['d'] })
       expect(args.currentPlaying).toBeUndefined()
     })
   })
@@ -266,20 +264,19 @@ describe('queue actions', () => {
       })
       await removeFromQueueAction(store as unknown as LiveStore, 'a')
       const [name, args] = committed(store)
-      expect(name).toBe('v1.QueueUpdated')
-      expect(args.trackIds).toEqual(['b'])
-      expect(args.currentPlaying).toBe(0)
+      expect(name).toBe('v1.QueueTrackRemoved')
+      expect(args).toEqual({ queueId: 'default', trackId: 'a', currentPlaying: 0, currentTrackId: 'b' })
     })
 
-    it('commits unchanged state when the trackId is not in the queue', async () => {
+    it('commits even when the trackId is not in the queue', async () => {
       const store = makeStore({
         head: makeHead({ currentPlaying: 1 }),
         ordered: ['a', 'b', 'c'],
       })
       await removeFromQueueAction(store as unknown as LiveStore, 'z')
-      const [, args] = committed(store)
-      expect(args.trackIds).toEqual(['a', 'b', 'c'])
-      expect(args.currentPlaying).toBe(1)
+      const [name, args] = committed(store)
+      expect(name).toBe('v1.QueueTrackRemoved')
+      expect(args).toEqual({ queueId: 'default', trackId: 'z', currentPlaying: 1, currentTrackId: 'b' })
     })
   })
 
@@ -309,25 +306,17 @@ describe('queue actions', () => {
       expect(store.commit).not.toHaveBeenCalled()
     })
 
-    it('enables shuffle by committing a head-only permutation and re-indexing currentPlaying', async () => {
+    it('enables shuffle by committing a seed and re-indexing currentPlaying onto the same song', async () => {
       const store = makeStore({
         head: makeHead({ currentPlaying: 2 }),
         ordered: ['a', 'b', 'c'],
       })
-      // Two Math.random calls (both 0.6): i=2 j=1 [2,1,0]->[2,0,1]; i=1 j=1 no-op
-      vi.spyOn(Math, 'random')
-        .mockReturnValueOnce(0.6)
-        .mockReturnValueOnce(0.6)
+      vi.spyOn(Math, 'random').mockReturnValueOnce(0.6)
       await toggleShuffleAction(store as unknown as LiveStore, true)
       const [name, args] = committed(store)
-      expect(name).toBe('v1.QueueShuffleToggled')
-      expect(args).toEqual({
-        queueId: 'default',
-        shuffle: true,
-        currentPlaying: 1,
-        randomOrder: [0, 2, 1],
-      })
-      expect(Math.random).toHaveBeenCalledTimes(2)
+      expect(name).toBe('v1.QueueShuffleSeeded')
+      expect(args.seed).toBe(Math.floor(0.6 * 2 ** 32))
+      expect(shuffledIndices(3, Number(args.seed))[Number(args.currentPlaying)]).toBe(2)
     })
 
     it('disables shuffle by clearing the permutation and re-indexing into the original order', async () => {

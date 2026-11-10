@@ -74,6 +74,28 @@ export type QueueUpdatedEvent = {
   repeat: boolean
 }
 
+/**
+ * Insert tracks into an existing queue's ordered list at `position` (append
+ * when `position` is the list length). Carries only the new tracks; the
+ * materializer shifts the following rows in SQL. `currentTrackId` is resolved
+ * by the transition, which knows the whole list.
+ */
+export type QueueTracksInsertedEvent = {
+  queueId: string
+  position: number
+  trackIds: readonly string[]
+  currentPlaying?: number
+  currentTrackId: string | null
+}
+
+/** Remove every occurrence of a track and close the gaps. */
+export type QueueTrackRemovedEvent = {
+  queueId: string
+  trackId: string
+  currentPlaying?: number
+  currentTrackId: string | null
+}
+
 export type QueuePositionChangedEvent = {
   queueId: string
   position: number
@@ -97,13 +119,26 @@ export type QueueShuffleToggledEvent = {
   randomOrder?: readonly number[]
 }
 
+/**
+ * Enable shuffle. The order is `shuffledIndices(queue length, seed)`; the
+ * event carries the seed instead of the permutation.
+ */
+export type QueueShuffleSeededEvent = {
+  queueId: string
+  seed: number
+  currentPlaying?: number
+}
+
 export type QueueClearedEvent = {
   queueId: string
 }
 
 export type QueueTransitionEvent =
   | QueueUpdatedEvent
+  | QueueTracksInsertedEvent
+  | QueueTrackRemovedEvent
   | QueuePositionChangedEvent
   | QueueRepeatToggledEvent
   | QueueShuffleToggledEvent
+  | QueueShuffleSeededEvent
   | QueueClearedEvent

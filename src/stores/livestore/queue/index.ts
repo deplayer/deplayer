@@ -12,7 +12,7 @@
  *   `toggleShuffleAction`, `toggleRepeatAction`, `setCurrentPlayingAction`,
  *   `playNextAction`, `playPreviousAction`, `playMediaAction`).
  * - **Pure rules**: `parseIds`, `getActiveTrackIds`, `resolveCurrentSongId`,
- *   `deriveCurrentTrackId`, `fisherYates`, the permutation helpers
+ *   `deriveCurrentTrackId`, `fisherYates`, `shuffledIndices`, the permutation helpers
  *   (`encodePermutation`, `decodePermutation`, `permutationOf`,
  *   `permutationToTrackIds`, `activeIndexToOrderedIndex`,
  *   `orderedIndexToActiveIndex`), and the transition functions — the
@@ -26,9 +26,12 @@ export { ORDERED_LIST } from './types'
 export type {
   QueueState,
   QueueUpdatedEvent,
+  QueueTracksInsertedEvent,
+  QueueTrackRemovedEvent,
   QueuePositionChangedEvent,
   QueueRepeatToggledEvent,
   QueueShuffleToggledEvent,
+  QueueShuffleSeededEvent,
   QueueClearedEvent,
   QueueTransitionEvent,
 } from './types'
@@ -39,6 +42,7 @@ export {
   resolveCurrentSongId,
   deriveCurrentTrackId,
   fisherYates,
+  shuffledIndices,
   encodePermutation,
   decodePermutation,
   permutationOf,

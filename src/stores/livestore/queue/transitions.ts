@@ -19,12 +19,40 @@
 import type {
   QueueState,
   QueueUpdatedEvent,
+  QueueTracksInsertedEvent,
+  QueueTrackRemovedEvent,
   QueuePositionChangedEvent,
   QueueRepeatToggledEvent,
   QueueShuffleToggledEvent,
+  QueueShuffleSeededEvent,
   QueueClearedEvent,
 } from './types'
-import { parseIds, fisherYates } from './resolution'
+import { parseIds, deriveCurrentTrackId, shuffledIndices } from './resolution'
+
+/**
+ * Insert into an existing queue. The event carries only the new tracks; the
+ * whole list is rebuilt here only to resolve `currentTrackId` exactly as the
+ * full-replace event did: with no shuffle order sent, it resolves against
+ * the ordered list.
+ */
+function insertTracks(
+  current: QueueState,
+  position: number,
+  trackIds: readonly string[],
+): QueueTracksInsertedEvent {
+  const currentIds = parseIds(current.trackIds)
+  const nextIds = [...currentIds.slice(0, position), ...trackIds, ...currentIds.slice(position)]
+  const currentPlaying = current.currentPlaying ?? undefined
+  return {
+    queueId: 'default',
+    position,
+    trackIds,
+    currentPlaying,
+    // bug #1: the insert clears the shuffle order (see addToQueue), so the
+    // current track resolves against the ordered list.
+    currentTrackId: deriveCurrentTrackId(nextIds, undefined, currentPlaying, current.shuffle),
+  }
+}
 
 /**
  * Replace the queue with new tracks, positioned at the first track.
@@ -45,15 +73,14 @@ export function playAll(trackIds: readonly string[]): QueueUpdatedEvent | null {
 /**
  * Append tracks to the end of the queue.
  *
- * SUSPECTED BUG #1 (preserved intentionally): when appending to an existing
- * queue, `randomTrackIds` is deliberately OMITTED. The materializer's
- * `onConflict` then resets it to `[]`, wiping the shuffle order while
- * `shuffle` stays `true`. Do NOT "fix" here — the spec locks this in.
+ * SUSPECTED BUG #1 (preserved intentionally): appending to an existing queue
+ * clears the stored shuffle order while `shuffle` stays `true` (the insert
+ * materializer nulls `randomOrder`). Do NOT "fix" here — the spec locks this in.
  */
 export function addToQueue(
   current: QueueState | null,
   trackIds: readonly string[],
-): QueueUpdatedEvent | null {
+): QueueUpdatedEvent | QueueTracksInsertedEvent | null {
   if (trackIds.length === 0) return null
 
   if (current === null) {
@@ -66,15 +93,7 @@ export function addToQueue(
     }
   }
 
-  const currentIds = parseIds(current.trackIds)
-  return {
-    id: 'default',
-    trackIds: [...currentIds, ...trackIds],
-    currentPlaying: current.currentPlaying ?? undefined,
-    // bug #1: randomTrackIds intentionally omitted (shuffle order wiped).
-    shuffle: current.shuffle ?? false,
-    repeat: current.repeat ?? false,
-  }
+  return insertTracks(current, parseIds(current.trackIds).length, trackIds)
 }
 
 /**
@@ -85,7 +104,7 @@ export function addToQueue(
 export function addNext(
   current: QueueState | null,
   trackIds: readonly string[],
-): { event: QueueUpdatedEvent; firstTrackId: string | null } | null {
+): { event: QueueUpdatedEvent | QueueTracksInsertedEvent; firstTrackId: string | null } | null {
   if (trackIds.length === 0) return null
 
   if (current === null) {
@@ -101,24 +120,10 @@ export function addNext(
     }
   }
 
-  const currentIds = parseIds(current.trackIds)
   const cp = current.currentPlaying
-  const insertPosition = cp == null ? 0 : cp + 1
-  return {
-    event: {
-      id: 'default',
-      trackIds: [
-        ...currentIds.slice(0, insertPosition),
-        ...trackIds,
-        ...currentIds.slice(insertPosition),
-      ],
-      currentPlaying: current.currentPlaying ?? undefined,
-      // randomTrackIds intentionally omitted (same bug #1 site as addToQueue).
-      shuffle: current.shuffle ?? false,
-      repeat: current.repeat ?? false,
-    },
-    firstTrackId: null,
-  }
+  const insertPosition = cp == null ? 0 : Math.min(cp + 1, parseIds(current.trackIds).length)
+  // Same bug #1 site as addToQueue: the shuffle order is cleared.
+  return { event: insertTracks(current, insertPosition, trackIds), firstTrackId: null }
 }
 
 /**
@@ -129,11 +134,10 @@ export function addNext(
 export function removeFromQueue(
   current: QueueState | null,
   trackId: string,
-): QueueUpdatedEvent | null {
+): QueueTrackRemovedEvent | null {
   if (current === null) return null
 
-  const currentIds = parseIds(current.trackIds)
-  const newTrackIds = currentIds.filter((id) => id !== trackId)
+  const newTrackIds = parseIds(current.trackIds).filter((id) => id !== trackId)
 
   // Clamp currentPlaying DOWN when it now points past the end of the list.
   // currentPlaying is number | null here: readQueue always normalizes it, and
@@ -143,13 +147,14 @@ export function removeFromQueue(
   if (newCurrentPlaying !== null && newCurrentPlaying >= newTrackIds.length) {
     newCurrentPlaying = newTrackIds.length > 0 ? newTrackIds.length - 1 : null
   }
+  const currentPlaying = newCurrentPlaying ?? undefined
 
   return {
-    id: 'default',
-    trackIds: newTrackIds,
-    currentPlaying: newCurrentPlaying ?? undefined,
-    shuffle: current.shuffle ?? false,
-    repeat: current.repeat ?? false,
+    queueId: 'default',
+    trackId,
+    currentPlaying,
+    // Removal clears the shuffle order too, so resolve against the ordered list.
+    currentTrackId: deriveCurrentTrackId(newTrackIds, undefined, currentPlaying, current.shuffle),
   }
 }
 
@@ -166,9 +171,10 @@ export function clearQueue(): QueueClearedEvent {
  * the next/previous navigation order changes. `currentPlaying` is re-indexed
  * to point at the same song in the new order.
  *
- * Emits a head-only `QueueShuffleToggled` event carrying the new order as a
- * permutation of ordered indices — the track lists are not rewritten, so the
- * cost is independent of queue length.
+ * Enabling emits `QueueShuffleSeeded`: the order is `shuffledIndices(length,
+ * seed)`, rebuilt by the materializer, so the event is constant-size and the
+ * track rows are not rewritten. Disabling emits a head-only
+ * `QueueShuffleToggled` with an empty order.
  *
  * SUSPECTED BUG #2 (preserved intentionally): the ENABLE path anchors the
  * current song on `trackIds[currentPlaying]` (the original order), NOT on the
@@ -180,18 +186,14 @@ export function toggleShuffle(
   current: QueueState | null,
   shuffle: boolean,
   random: () => number = Math.random,
-): QueueShuffleToggledEvent | null {
+): QueueShuffleSeededEvent | QueueShuffleToggledEvent | null {
   if (current === null) return null
   const trackIds = parseIds(current.trackIds)
   if (trackIds.length === 0) return null
 
   if (shuffle) {
-    // ENABLE SHUFFLE: shuffle the ordered *indices* (exact under duplicates),
-    // then re-index currentPlaying to the same song's new position.
-    const randomOrder = fisherYates(
-      Array.from({ length: trackIds.length }, (_, i) => i),
-      random,
-    )
+    const seed = Math.floor(random() * 2 ** 32)
+    const randomOrder = shuffledIndices(trackIds.length, seed)
 
     let newCurrentPlaying = current.currentPlaying
     if (current.currentPlaying !== null && current.currentPlaying !== undefined) {
@@ -204,9 +206,8 @@ export function toggleShuffle(
 
     return {
       queueId: 'default',
-      shuffle: true,
+      seed,
       currentPlaying: newCurrentPlaying ?? undefined,
-      randomOrder,
     }
   }
 
