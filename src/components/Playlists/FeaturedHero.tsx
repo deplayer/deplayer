@@ -3,6 +3,7 @@ import { Translate } from 'react-redux-i18n'
 import { Dispatch } from 'redux'
 import Icon from '../common/Icon'
 import Button from '../common/Button'
+import { getCompactDurationStr } from '../../utils/timeFormatter'
 import { usePlaylistStats } from './usePlaylistStats'
 import { useAppStore } from '../../stores/livestore/store'
 import { addToQueueAction } from '../../stores/livestore/actions'
@@ -19,13 +20,6 @@ type Props = {
   }
   reasonKey: FeaturedReason
   dispatch: Dispatch
-}
-
-const formatDuration = (durationLikeSeconds: number) => {
-  const hours = Math.floor(durationLikeSeconds / 3600)
-  const minutes = Math.floor((durationLikeSeconds % 3600) / 60)
-  if (hours > 0) return `${hours}h ${minutes}m`
-  return `${minutes}m`
 }
 
 const FeaturedHero = memo(({ playlist, reasonKey, dispatch }: Props) => {
@@ -98,7 +92,7 @@ const FeaturedHero = memo(({ playlist, reasonKey, dispatch }: Props) => {
                 <Translate value="titles.albums" />
               </>
             )}
-            {stats.duration > 0 && <span> · {formatDuration(stats.duration)}</span>}
+            {stats.duration > 0 && <span> · {getCompactDurationStr(stats.duration)}</span>}
           </p>
 
           <div className="flex flex-wrap gap-2">
