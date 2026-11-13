@@ -177,6 +177,7 @@ export const tables = {
       { name: 'idx_media_title', columns: ['title'] },
       { name: 'idx_media_artist_album', columns: ['artistId', 'albumId'] },
       { name: 'idx_media_artist_type', columns: ['artistId', 'type'] },
+      { name: 'idx_media_outside', columns: ['outside'] },
     ],
   }),
   // Media-genre join table (indexed read model for genre queries)
@@ -374,6 +375,7 @@ const syncStateUpsert = (id: string, s: { lastSyncTimestamp: string; lastKnownCo
 
 // Queue list-edit helpers (see the v1.QueueTracksInserted materializer).
 const QUEUE_ITEMS_WRITE: ReadonlySet<string> = new Set(['queue_items'])
+const FAVORITES_WRITE: ReadonlySet<string> = new Set(['favorites'])
 
 /**
  * Head row after an insert/remove. Like the full-replace event these edits
@@ -700,6 +702,33 @@ const materializers = State.SQLite.materializers(events, {
         ...(outside ? [] : genreRowsFor(item.id, genresList, now)),
       ]
     })
+  },
+
+  'v1.OutsideTrackSuperseded': ({ outsideId, libraryId }: { readonly outsideId: string; readonly libraryId: string }, { query }) => {
+    const heads = query({ query: 'SELECT id, currentTrackId, radio FROM queue', bindValues: {} }) as Array<{ id: string; currentTrackId: string | null; radio: string | null }>
+    const swap = (id: string) => (id === outsideId ? libraryId : id)
+    const headUpdates = heads.map((head) => {
+      const radio = parseRadioCell(head.radio)
+      return tables.queue
+        .update({
+          currentTrackId: head.currentTrackId === null ? null : swap(head.currentTrackId),
+          radio: radio ? { ...radio, trackIds: Array.from(new Set(radio.trackIds.map(swap))) } : null,
+        })
+        .where('id', '=', head.id)
+    })
+    return [
+      { sql: 'UPDATE queue_items SET trackId = ? WHERE trackId = ?', bindValues: [libraryId, outsideId], writeTables: QUEUE_ITEMS_WRITE },
+      ...headUpdates,
+      // The heart follows the track, unless the library copy is already hearted.
+      {
+        sql: 'UPDATE favorites SET mediaId = ? WHERE mediaId = ? AND NOT EXISTS (SELECT 1 FROM favorites WHERE mediaId = ?)',
+        bindValues: [libraryId, outsideId, libraryId],
+        writeTables: FAVORITES_WRITE,
+      },
+      tables.favorites.delete().where('mediaId', '=', outsideId),
+      tables.mediaGenres.delete().where('mediaId', '=', outsideId),
+      tables.media.delete().where('id', '=', outsideId),
+    ]
   },
 
   'v1.MediaRemoved': ({ id }: { id: string }) => {

@@ -70,7 +70,7 @@ Success: the user plays an album, it ends, music keeps flowing; they start a rad
 ### Autoplay
 - On by default. A toggle sits in the player next to shuffle/repeat (and mirrors a setting).
 - Never starts while repeat is on (repeat restarts the queue).
-- Seeds from the last track played when the queue runs out.
+- Seeds from the last track played when the queue runs out. The batch is fetched when the last queued track starts, so playback continues without a gap; if the queue ends before it lands, playback resumes once it does.
 
 ### Source of radio tracks
 - **Octo provider** (detected via `getOpenSubsonicExtensions`, e.g. presence of `octoRadioSources`): call `getSimilarSongs2` for the seed. Octo's README (Radio sources): "An album id starts from its first song, an artist id from artists like them", so the seed's Subsonic id is passed as-is. Results may include Outside tracks; each carries `octoSuggestedBy`.
@@ -81,7 +81,7 @@ Success: the user plays an album, it ends, music keeps flowing; they start a rad
 - Stored as `media` rows marked outside. Never in the Collection window, its live count, filters, or Play All.
 - Exception: a **hearted** outside track not yet acquired appears in the Favorites filter, with the outside marker, so pending or failed downloads stay visible. It still never appears in the unfiltered Collection, counts, or Play All. *(User's decision.)*
 - Shown with a distinct marker wherever they appear (queue, player). Exact visual: builder's call.
-- When the provider acquires it, the library copy supersedes it: the outside copy is dropped, queue references and the heart move to the library copy. Because ids usually differ, matching is by provider + normalized artist + normalized title (case, punctuation, "feat." stripped); checked whenever a sync batch or search commits new library tracks. An ambiguous match (several library candidates) leaves the outside copy alone. *(My call.)*
+- When the provider acquires it, the library copy supersedes it: the outside copy is dropped, queue references and the heart move to the library copy. Because ids usually differ, matching is by provider + normalized artist + normalized title (case, punctuation, "feat." stripped); checked at every track change and whenever the radio stores library tracks (background sync brings the library copy). An ambiguous match (several library candidates) leaves the outside copy alone. *(My call.)*
 - Cleanup: an outside track neither in the queue nor hearted can be removed (builder picks when: e.g. on queue replace or app start).
 - How to recognise an outside track from a Subsonic response: builder to determine from Octo's responses (id shape and/or missing library-only fields). Must be a provider-level fact, not a UI guess.
 

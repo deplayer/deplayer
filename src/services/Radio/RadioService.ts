@@ -16,6 +16,7 @@ import SubsonicApiProvider from '../../providers/SubsonicApiProvider'
 import LastfmProvider from '../../providers/LastfmProvider'
 import { subsonicTrackRef } from '../Subsonic/trackRef'
 import { hasOctoRadio } from '../Subsonic/subsonicApi'
+import { supersedeOutsideTracks } from './outsideTracks'
 
 /** How many suggestions to ask the server for; the excess absorbs repeats. */
 const SERVER_FETCH = 40
@@ -142,6 +143,7 @@ export async function commitRadioMedia(store: LiveStore, items: readonly Normali
     ...(changedItems.length > 0 ? [mediaEvents.mediaBulkUpdated({ media: changedItems.map(toEventPayload) })] : []),
   ]
   if (events.length > 0) store.commit(...events)
+  if (items.some((item) => !item.media.outside)) supersedeOutsideTracks(store)
 }
 
 /** Production dependencies: the anchor's own server, the store, Last.fm. */

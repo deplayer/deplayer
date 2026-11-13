@@ -20,6 +20,7 @@ import {
 import type { SettingsShape } from '../settings/shape'
 import type { MediaRow } from '../../types/media'
 import { fetchRadioBatch, type RadioDeps } from './RadioService'
+import { pruneOutsideTracks, supersedeOutsideTracks } from './outsideTracks'
 
 /** Radio tracks fetched per batch, and the top-up threshold. */
 export const RADIO_BATCH = 10
@@ -47,6 +48,7 @@ const playingPosition = (queue: QueueState, ids: readonly string[]): number => {
 export class RadioController {
   private busy = false
   private resumePending = false
+  private pruned = false
 
   constructor(private readonly opts: RadioControllerOptions) {}
 
@@ -60,6 +62,8 @@ export class RadioController {
     const settings = await this.opts.getSettings()
     const batch = await fetchRadioBatch(this.opts.makeDeps(store, settings), anchor, new Set(), RADIO_BATCH)
     await startRadioAction(store, seed, [anchor.id, ...batch])
+    // The replaced queue's Outside tracks are no longer referenced.
+    pruneOutsideTracks(store)
     if (batch.length === 0) this.opts.notify('notifications.radio.empty')
     // Starting a radio from the track already playing keeps it playing.
     const alreadyPlaying = this.opts.isPlaying() && before?.currentTrackId === anchor.id
@@ -97,6 +101,14 @@ export class RadioController {
   private async extendIfNeeded(): Promise<void> {
     const store = this.opts.getStore()
     if (!store) return
+    // Library copies of acquired Outside tracks arrive with background
+    // sync; settle them at each track change (a few indexed rows).
+    supersedeOutsideTracks(store)
+    if (!this.pruned) {
+      // Once per session: drop Outside tracks orphaned since last time.
+      this.pruned = true
+      pruneOutsideTracks(store)
+    }
     const queue = await readQueue(store)
     if (!queue || queue.repeat) return
     const ids = parseIds(queue.trackIds)

@@ -46,6 +46,18 @@ const mediaSyncItemSchema = Schema.Struct({
 
 export const mediaEvents = {
   /**
+   * An Outside track's library copy arrived: queue places, Radio marks and
+   * the heart move to the library track, and the Outside row is removed.
+   */
+  outsideTrackSuperseded: Events.synced({
+    name: 'v1.OutsideTrackSuperseded',
+    schema: Schema.Struct({
+      outsideId: Schema.String,
+      libraryId: Schema.String,
+    }),
+  }),
+
+  /**
    * Fired when a new media track is added to the library
    */
   mediaAdded: Events.synced({
