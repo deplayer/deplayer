@@ -25,6 +25,7 @@ type SubsonicSong = {
   duration?: number;
   track?: number;
   discNumber?: number;
+  year?: number;
   /** Octo: song offered by the server but not in the library. */
   isExternal?: boolean;
 };
@@ -38,12 +39,12 @@ type SubsonicPingResponse = {
 const logger = createLogger({ namespace: "SubsonicApiProvider" });
 
 /**
- * Concurrent getAlbum requests per page. Page fetch time is dominated by
- * sequential round trips over the album details; 20 concurrent reads (up
- * from lockstep slices of 10) roughly halves the waves a 50-album page
- * needs while staying within what Subsonic servers tolerate.
+ * Concurrent getAlbum requests during a delta sync. Kept low on purpose: the
+ * browser allows 6 HTTP/1.1 connections per server, and playback (stream,
+ * cover art) shares them. On Octo a getAlbum takes ~1 s (40x Navidrome), so
+ * 20 at a time queued the next track for seconds.
  */
-const ALBUM_FETCH_PARALLELISM = 20
+const ALBUM_FETCH_PARALLELISM = 3
 
 /**
  * Implement the Subsonic API
@@ -86,7 +87,7 @@ export default class SubsonicApiProvider implements IMusicProvider {
         title: song.title ? song.title : song.path,
         artistName: song.artist,
         albumName: song.album,
-        year: album?.year,
+        year: album?.year ?? song.year,
         cover: {
           thumbnailUrl: this.coverBase + "&id=" + song.coverArt + "&size=600",
           fullUrl: this.coverBase + "&id=" + song.coverArt,
@@ -132,7 +133,11 @@ export default class SubsonicApiProvider implements IMusicProvider {
     opts: { cursor?: number | null; pageSize?: number } = {},
   ): AsyncGenerator<{ media: NormalizedMedia[]; nextCursor: number | null; hasMore: boolean }, void, void> {
     const pageSize = opts.pageSize ?? 50
-    const sinceMs = since ? new Date(since).getTime() : -Infinity
+    if (since === null) {
+      yield* this.streamWholeLibrary(pageSize, opts.cursor ?? 0)
+      return
+    }
+    const sinceMs = new Date(since).getTime()
 
     /**
      * Fetch one album-list page (offset-based) and resolve its songs.
@@ -225,6 +230,40 @@ export default class SubsonicApiProvider implements IMusicProvider {
       yield { media: page.media, nextCursor: page.hasMore ? page.nextOffset : null, hasMore: page.hasMore }
       if (next === null) return
       pending = next
+    }
+  }
+
+  /**
+   * First sync: page every song with `search3` and an empty query (what
+   * Symfonium does). One request per `pageSize` songs, instead of a list
+   * request plus one getAlbum per album: ~150 requests for 75k songs rather
+   * than ~7k slow ones. The cursor is a song offset.
+   */
+  private async *streamWholeLibrary(
+    pageSize: number,
+    fromOffset: number,
+  ): AsyncGenerator<{ media: NormalizedMedia[]; nextCursor: number | null; hasMore: boolean }, void, void> {
+    const fetchPage = async (offset: number) => {
+      const url = new URL(`${this.baseUrl}/rest/search3.view`);
+      const params = { u: this.user, p: this.password, c: "deplayer", v: "1.16.1", f: "json", query: "", songCount: String(pageSize), songOffset: String(offset), artistCount: "0", albumCount: "0" };
+      for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+      const result = await axios.get(url.toString());
+      const songs: SubsonicSong[] = result.data?.["subsonic-response"]?.searchResult3?.song ?? [];
+      return { media: this.mapSongs(songs), hasMore: songs.length === pageSize, nextOffset: offset + songs.length };
+    };
+    // Prefetch one page ahead, like the album walk: the download overlaps the commit.
+    const startFetch = (offset: number) => {
+      const p = fetchPage(offset);
+      p.catch(() => {});
+      return p;
+    };
+    let pending = startFetch(fromOffset);
+    for (;;) {
+      const page = await pending;
+      const next = page.hasMore ? startFetch(page.nextOffset) : null;
+      yield { media: page.media, nextCursor: page.hasMore ? page.nextOffset : null, hasMore: page.hasMore };
+      if (next === null) return;
+      pending = next;
     }
   }
 

@@ -43,44 +43,51 @@ describe('SubsonicApiProvider.streamAlbumsSince', () => {
     expect(collected.sort()).toEqual(['S1', 'S2'])
   })
 
-  it('first sync (since=null) walks until provider returns empty', async () => {
-    mockedAxios.get
-      .mockResolvedValueOnce(albumList([{ id: 'a1', created: '2026-03-18T00:00:00Z' }]))
-      .mockResolvedValueOnce(albumDetail({ id: 'a1' }, [
-        { id: 's1', title: 'S1', artist: 'A', album: 'Al1', duration: 1, track: 1 },
-      ]))
-      .mockResolvedValueOnce(albumList([]))
+  it('first sync (since=null) pages the whole library with search3, one request per page', async () => {
+    const songs = (from: number, n: number) => Array.from({ length: n }, (_, i) => (
+      { id: `s${from + i}`, title: `S${from + i}`, artist: 'A', album: 'Al', duration: 1, track: 1 }
+    ))
+    mockedAxios.get.mockImplementation(async (url: string) => {
+      const offset = Number(new URL(url).searchParams.get('songOffset'))
+      return { data: { 'subsonic-response': { searchResult3: { song: offset === 0 ? songs(0, 2) : songs(2, 1) } } } }
+    })
 
-    const collected: string[] = []
-    for await (const page of provider.streamAlbumsSince!(null, { pageSize: 50 })) {
-      for (const m of page.media) collected.push(m.media.title!)
+    const pages: { titles: string[]; nextCursor: number | null; hasMore: boolean }[] = []
+    for await (const page of provider.streamAlbumsSince!(null, { pageSize: 2 })) {
+      pages.push({ titles: page.media.map((m) => m.media.title!), nextCursor: page.nextCursor, hasMore: page.hasMore })
     }
-    expect(collected).toEqual(['S1'])
+    expect(pages).toEqual([
+      { titles: ['S0', 'S1'], nextCursor: 2, hasMore: true },
+      { titles: ['S2'], nextCursor: null, hasMore: false },
+    ])
+    const urls = mockedAxios.get.mock.calls.map((c) => new URL(c[0] as string))
+    expect(urls.every((u) => u.pathname === '/rest/search3.view' && u.searchParams.get('query') === '')).toBe(true)
+    expect(urls.map((u) => u.searchParams.get('songCount'))).toEqual(['2', '2'])
   })
 
-  it('does not stop early on first sync when an album lacks `created`', async () => {
-    mockedAxios.get
-      .mockResolvedValueOnce(albumList([
-        { id: 'a1', created: '2026-03-18T00:00:00Z' },
-        { id: 'a2' /* no created */ },
-        { id: 'a3', created: '2026-03-17T00:00:00Z' },
-      ]))
-      .mockResolvedValueOnce(albumDetail({ id: 'a1' }, [
-        { id: 's1', title: 'S1', artist: 'A', album: 'Al1', duration: 1, track: 1 },
-      ]))
-      .mockResolvedValueOnce(albumDetail({ id: 'a2' }, [
-        { id: 's2', title: 'S2', artist: 'A', album: 'Al2', duration: 1, track: 1 },
-      ]))
-      .mockResolvedValueOnce(albumDetail({ id: 'a3' }, [
-        { id: 's3', title: 'S3', artist: 'A', album: 'Al3', duration: 1, track: 1 },
-      ]))
-      .mockResolvedValueOnce(albumList([]))
+  it('first sync resumes from the saved song offset', async () => {
+    mockedAxios.get.mockResolvedValue({ data: { 'subsonic-response': { searchResult3: {} } } })
+    const gen = provider.streamAlbumsSince!(null, { pageSize: 500, cursor: 1500 })
+    while (!(await gen.next()).done) { /* drain */ }
+    expect(new URL(mockedAxios.get.mock.calls[0][0] as string).searchParams.get('songOffset')).toBe('1500')
+  })
 
-    const collected: string[] = []
-    for await (const page of provider.streamAlbumsSince!(null, { pageSize: 50 })) {
-      for (const m of page.media) collected.push(m.media.title!)
-    }
-    expect(collected.sort()).toEqual(['S1', 'S2', 'S3'])
+  it('delta sync fetches album details at most 3 at a time', async () => {
+    let inFlight = 0
+    let peak = 0
+    mockedAxios.get.mockImplementation(async (url: string) => {
+      if (url.includes('getAlbumList2')) {
+        return albumList(Array.from({ length: 10 }, (_, i) => ({ id: `a${i}`, created: '2026-03-18T00:00:00Z' })))
+      }
+      inFlight++
+      peak = Math.max(peak, inFlight)
+      await new Promise((r) => setTimeout(r, 5))
+      inFlight--
+      return albumDetail({ id: 'x' }, [])
+    })
+    const gen = provider.streamAlbumsSince!('2026-03-15T00:00:00Z', { pageSize: 50 })
+    while (!(await gen.next()).done) { /* drain */ }
+    expect(peak).toBe(3)
   })
 
   it('prefetches the next page before yielding the current one', async () => {

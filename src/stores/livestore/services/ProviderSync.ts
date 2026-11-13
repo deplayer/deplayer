@@ -26,7 +26,10 @@ const logger = createLogger({ namespace: 'ProviderSync' })
 // committer yields between chunks, so a large library can't stall the UI;
 // per-page resume saves keep crash recovery intact.
 // ---------------------------------------------------------------------------
-const SYNC_PAGE_SIZE = 50
+// Subsonic's first sync pages songs (search3), so 500 means 500 songs per
+// request; a delta sync lists up to 500 albums. Changing it from 50 makes
+// resumeFor restart walks saved with the old album-offset cursors.
+const SYNC_PAGE_SIZE = 500
 
 // Progress publishes and the reactive refresh runs per page. Both are cheap
 // since the collection window became a snapshot: a manualRefresh tick only

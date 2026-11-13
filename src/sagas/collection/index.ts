@@ -24,7 +24,27 @@ import {
 
 const logger = createLogger({ namespace: "SyncSaga" });
 
+/**
+ * The startup sync and the periodic poll run in separate forks; a slow first
+ * sync is still running when the poll fires. Two walks of the same library
+ * doubled server load and starved playback of connections.
+ */
+let syncInFlight = false
+
 export function* syncMediaLibrary(): SagaIterator<void> {
+  if (syncInFlight) {
+    logger.debug("Sync already running; skipping this cycle");
+    return;
+  }
+  syncInFlight = true;
+  try {
+    yield call(runSync);
+  } finally {
+    syncInFlight = false;
+  }
+}
+
+function* runSync(): SagaIterator<void> {
   try {
     const liveStore = getLiveStoreInstance();
     if (!liveStore) {

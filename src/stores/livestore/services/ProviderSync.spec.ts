@@ -147,7 +147,7 @@ describe('ProviderSync', () => {
     expect(setStoreSpy).toHaveBeenCalledWith(fakeLiveStore)
     expect(provider.streamAlbumsSince).toHaveBeenCalledWith(
       '2026-07-17T00:00:00Z',
-      { cursor: null, pageSize: 50 },
+      { cursor: null, pageSize: 500 },
     )
     expect(addSpy).toHaveBeenCalledTimes(2)
     expect(addSpy).toHaveBeenNthCalledWith(1, media1, { skipRefresh: true })
@@ -159,13 +159,13 @@ describe('ProviderSync', () => {
       scanStatus: SCAN,
       cursor: 1,
       complete: false,
-      pageSize: 50,
+      pageSize: 500,
     })
     expect(vi.mocked(save)).toHaveBeenNthCalledWith(2, fakeLiveStore, 'test', {
       scanStatus: SCAN,
       cursor: 2,
       complete: true,
-      pageSize: 50,
+      pageSize: 500,
     })
   })
 
@@ -182,7 +182,7 @@ describe('ProviderSync', () => {
 
     expect(result).toEqual({ status: 'synced', pages: 1 })
     const streamedPageSize = provider.streamAlbumsSince.mock.calls[0][1]?.pageSize
-    expect(streamedPageSize).toBe(50)
+    expect(streamedPageSize).toBe(500)
     for (const call of vi.mocked(save).mock.calls) {
       expect(call[2].pageSize).toBe(streamedPageSize)
     }
@@ -206,7 +206,7 @@ describe('ProviderSync', () => {
       scanStatus: SCAN,
       cursor: 11,
       complete: true,
-      pageSize: 50,
+      pageSize: 500,
     })
     expect(lastStream(provider).return).not.toHaveBeenCalled()
   })
@@ -322,7 +322,7 @@ describe('ProviderSync', () => {
       scanStatus: SCAN,
       cursor: 7,
       complete: true,
-      pageSize: 50,
+      pageSize: 500,
     })
   })
 

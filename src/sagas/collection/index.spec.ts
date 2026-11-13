@@ -83,4 +83,20 @@ describe('syncMediaLibrary deferred refresh', () => {
     expect(refreshSpy).toHaveBeenCalledTimes(1)
     expect(refreshSpy).toHaveBeenCalledWith('SyncSaga.syncMediaLibrary')
   })
+
+  it('never runs two syncs at once (startup sync and periodic poll overlap)', async () => {
+    registerProvider('test')
+    let release!: () => void
+    vi.mocked(syncProvider).mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ status: 'synced', pages: 1 }) }))
+
+    const first = expectSaga(syncMediaLibrary).silentRun(2000)
+    await vi.waitFor(() => expect(syncProvider).toHaveBeenCalledTimes(1))
+    await expectSaga(syncMediaLibrary).silentRun(200)
+    expect(syncProvider).toHaveBeenCalledTimes(1)
+
+    release()
+    await first
+    await expectSaga(syncMediaLibrary).silentRun(2000)
+    expect(syncProvider).toHaveBeenCalledTimes(2)
+  })
 })
