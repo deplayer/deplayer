@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { Translate } from 'react-redux-i18n'
 import Icon from '../common/Icon'
 import Button from '../common/Button'
+import { getDurationStrFromSeconds } from '../../utils/timeFormatter'
 
 export type FilterChip = {
   labelKey: string // e.g. "filters.genre"
@@ -22,12 +23,6 @@ type Props = {
   onAddToQueue: () => void
   onApplyFilters: () => void
   onDelete: () => void
-}
-
-const formatDuration = (durationSeconds: number) => {
-  const minutes = Math.floor(durationSeconds / 60)
-  const remainingSeconds = Math.floor(durationSeconds % 60)
-  return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`
 }
 
 const PlaylistCard = memo(({
@@ -85,7 +80,7 @@ const PlaylistCard = memo(({
         {duration > 0 && (
           <div className="flex items-center gap-2">
             <Icon icon="faStopwatch" className="text-xs" />
-            <span>{formatDuration(duration)}</span>
+            <span>{getDurationStrFromSeconds(duration)}</span>
           </div>
         )}
       </div>
