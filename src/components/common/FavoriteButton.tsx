@@ -2,6 +2,7 @@ import { I18n } from 'react-redux-i18n'
 import React from 'react'
 import { useAppStore } from '../../stores/livestore/store'
 import { toggleFavoriteAction } from '../../stores/livestore/actions'
+import { mirrorHeart } from '../../services/Subsonic/hearts'
 
 interface Props {
   songId: string
@@ -24,7 +25,8 @@ const FavoriteButton: React.FC<Props> = React.memo(({ songId, isFavorite, classN
     if (!liveStore) return
     
     try {
-      await toggleFavoriteAction(liveStore, songId)
+      const favorited = toggleFavoriteAction(liveStore, songId)
+      await mirrorHeart(liveStore, songId, favorited)
     } catch (error) {
       console.error('Failed to toggle favorite:', error)
     }

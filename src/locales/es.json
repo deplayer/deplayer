@@ -14,7 +14,11 @@
       "disabled": "Desactivado",
       "unknown": "Estado desconocido"
     },
-    "capabilities": { "sync": "Sincronizar", "search": "Buscar", "stream": "Reproducir" },
+    "capabilities": {
+      "sync": "Sincronizar",
+      "search": "Buscar",
+      "stream": "Reproducir"
+    },
     "descriptions": {
       "subsonic": "Servidor de música autoalojado (Subsonic, Navidrome, Airsonic).",
       "mstream": "Streaming de música autoalojado ligero.",
@@ -146,6 +150,12 @@
     },
     "settings": {
       "saved": "¡Configuración guardada!"
+    },
+    "heart": {
+      "requestFailed": "No se ha podido pedir al servidor que añada «%{title}» a tu biblioteca"
+    },
+    "radio": {
+      "empty": "La radio se ha detenido: no se han encontrado canciones similares"
     }
   },
   "buttons": {
@@ -292,5 +302,12 @@
     "playFrom": "Reproducir desde %{service}",
     "downloadFrom": "Descargar desde %{service}",
     "loadingLyrics": "Cargando la letra…"
+  },
+  "radio": {
+    "start": "Iniciar radio",
+    "fromSong": "Radio a partir de esta canción",
+    "autoplay": "Reproducción automática",
+    "badge": "Radio",
+    "outside": "No está en tu biblioteca"
   }
 }

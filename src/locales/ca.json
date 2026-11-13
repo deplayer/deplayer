@@ -14,7 +14,11 @@
       "disabled": "Desactivat",
       "unknown": "Estat desconegut"
     },
-    "capabilities": { "sync": "Sincronitzar", "search": "Cercar", "stream": "Reproduir" },
+    "capabilities": {
+      "sync": "Sincronitzar",
+      "search": "Cercar",
+      "stream": "Reproduir"
+    },
     "descriptions": {
       "subsonic": "Servidor de música autoallotjat (Subsonic, Navidrome, Airsonic).",
       "mstream": "Streaming de música autoallotjat lleuger.",
@@ -147,6 +151,12 @@
     },
     "settings": {
       "saved": "Configuració desada!"
+    },
+    "heart": {
+      "requestFailed": "No s'ha pogut demanar al servidor que afegeixi «%{title}» a la biblioteca"
+    },
+    "radio": {
+      "empty": "La ràdio s'ha aturat: no s'han trobat cançons semblants"
     }
   },
   "buttons": {
@@ -293,5 +303,12 @@
     "playFrom": "Reprodueix des de %{service}",
     "downloadFrom": "Descarrega des de %{service}",
     "loadingLyrics": "Carregant la lletra…"
+  },
+  "radio": {
+    "start": "Iniciar ràdio",
+    "fromSong": "Ràdio a partir d'aquesta cançó",
+    "autoplay": "Reproducció automàtica",
+    "badge": "Ràdio",
+    "outside": "No és a la teva biblioteca"
   }
 }

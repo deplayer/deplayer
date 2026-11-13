@@ -14,7 +14,11 @@
       "disabled": "Disabled",
       "unknown": "Status unknown"
     },
-    "capabilities": { "sync": "Sync", "search": "Search", "stream": "Stream" },
+    "capabilities": {
+      "sync": "Sync",
+      "search": "Search",
+      "stream": "Stream"
+    },
     "descriptions": {
       "subsonic": "Self-hosted music server (Subsonic, Navidrome, Airsonic).",
       "mstream": "Lightweight self-hosted music streaming.",
@@ -159,6 +163,12 @@
     "player": {
       "track_changed": "Now playing: %{title}",
       "error": "Playback error: %{message}"
+    },
+    "heart": {
+      "requestFailed": "Couldn't ask the server to add “%{title}” to your library"
+    },
+    "radio": {
+      "empty": "Radio ended: no similar songs found"
     }
   },
   "buttons": {
@@ -313,5 +323,12 @@
     "playFrom": "Play from %{service}",
     "downloadFrom": "Download from %{service}",
     "loadingLyrics": "Loading lyrics…"
+  },
+  "radio": {
+    "start": "Start radio",
+    "fromSong": "Radio from this song",
+    "autoplay": "Autoplay",
+    "badge": "Radio",
+    "outside": "Not in your library"
   }
 }

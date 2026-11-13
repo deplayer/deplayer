@@ -10,6 +10,7 @@ import playerSaga from "./player";
 import searchSaga from "./search";
 import titleSaga from "./title";
 import roomSaga from "./peer/roomSaga";
+import scrobbleSaga from "./scrobble";
 
 function* rootSaga(store: Store) {
   yield all([
@@ -22,6 +23,7 @@ function* rootSaga(store: Store) {
     searchSaga(),
     titleSaga(),
     roomSaga(store),
+    scrobbleSaga(),
   ]);
 }
 
