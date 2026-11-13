@@ -12,7 +12,7 @@ import type { LiveStore } from '../accessor'
 import { tables } from '../schema'
 import { activeIndexToOrderedIndex, activeOrderPermutation, permutationToTrackIds } from './resolution'
 import { ORDERED_LIST } from './types'
-import type { QueueHeadRow, QueueState } from './types'
+import type { QueueHeadRow, QueueState, RadioState } from './types'
 
 /**
  * Decode the stored shuffle permutation, warning when a present blob is
@@ -81,7 +81,23 @@ const buildQueueState = (
     currentTrackId: head.currentTrackId || null,
     shuffle: Boolean(head.shuffle),
     repeat: Boolean(head.repeat),
+    radio: parseRadio(head.radio),
   }
+}
+
+/** Decode the head row's `radio` cell; malformed or absent means no Radio. */
+const parseRadio = (cell: unknown): RadioState | null => {
+  if (!cell) return null
+  let value: unknown = cell
+  if (typeof cell === 'string') {
+    try {
+      value = JSON.parse(cell)
+    } catch {
+      return null
+    }
+  }
+  const radio = value as Partial<RadioState> | null
+  return radio?.seed && Array.isArray(radio.trackIds) ? (radio as RadioState) : null
 }
 
 const TRACK_IDS_ROW = Schema.Array(Schema.Struct({ ids: Schema.String }))

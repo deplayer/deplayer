@@ -105,6 +105,32 @@ export const queueEvents = {
   /**
    * Fired when the currently playing position changes
    */
+  /**
+   * Radio tracks were placed in the queue (the list edit itself is a
+   * separate QueueUpdated/QueueTracksInserted in the same commit). Starts
+   * the Radio with `seed` when none is active, else adds to it.
+   */
+  radioTracksAdded: Events.synced({
+    name: 'v1.RadioTracksAdded',
+    schema: Schema.Struct({
+      queueId: Schema.String,
+      seed: Schema.Struct({
+        kind: Schema.Literal('track', 'artist', 'album'),
+        id: Schema.String,
+        label: Schema.String,
+      }),
+      trackIds: Schema.Array(Schema.String),
+    }),
+  }),
+
+  /** The Radio stops extending the queue; the queue itself is unchanged. */
+  radioEnded: Events.synced({
+    name: 'v1.RadioEnded',
+    schema: Schema.Struct({
+      queueId: Schema.String,
+    }),
+  }),
+
   queuePositionChanged: Events.synced({
     name: 'v1.QueuePositionChanged',
     schema: Schema.Struct({

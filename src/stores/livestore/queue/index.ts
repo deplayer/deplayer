@@ -34,6 +34,8 @@ export type {
   QueueShuffleSeededEvent,
   QueueClearedEvent,
   QueueTransitionEvent,
+  RadioSeed,
+  RadioState,
 } from './types'
 
 export {
@@ -63,6 +65,8 @@ export {
 } from './transitions'
 
 export { readQueue, resolveCurrentPlayingSongId } from './storeReaders'
+
+export { startRadioAction, extendRadioAction, endRadioAction, upcomingRadioCount } from './radio'
 
 export {
   playAllAction,

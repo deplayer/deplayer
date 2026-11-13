@@ -15,6 +15,22 @@ export interface QueueState {
   currentTrackId?: string | null
   shuffle?: boolean
   repeat?: boolean
+  /** The Radio extending this queue (CONTEXT.md), or null/absent when none. */
+  radio?: RadioState | null
+}
+
+/** What a Radio is built from (CONTEXT.md, Seed). */
+export interface RadioSeed {
+  readonly kind: 'track' | 'artist' | 'album'
+  /** Media id for a track seed; artist/album id otherwise. */
+  readonly id: string
+  readonly label: string
+}
+
+/** A Radio: its seed and every track it has put in the queue. */
+export interface RadioState {
+  readonly seed: RadioSeed
+  readonly trackIds: readonly string[]
 }
 
 /** Raw `queue` table row (playback head only). */
@@ -130,6 +146,16 @@ export type QueueShuffleSeededEvent = {
 }
 
 export type QueueClearedEvent = {
+  queueId: string
+}
+
+export type RadioTracksAddedEvent = {
+  queueId: string
+  seed: RadioSeed
+  trackIds: readonly string[]
+}
+
+export type RadioEndedEvent = {
   queueId: string
 }
 

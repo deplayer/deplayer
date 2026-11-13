@@ -93,7 +93,56 @@ export function addToQueue(
     }
   }
 
+  // During a Radio, the user's tracks play before the upcoming radio tracks.
+  const position = firstUpcomingRadioPosition(current) ?? parseIds(current.trackIds).length
+  return insertTracks(current, position, trackIds)
+}
+
+/**
+ * Append tracks after the very last track, ignoring any Radio (the Radio's
+ * own top-up path). Same shuffle-order caveat as addToQueue.
+ */
+export function appendToEnd(
+  current: QueueState | null,
+  trackIds: readonly string[],
+): QueueUpdatedEvent | QueueTracksInsertedEvent | null {
+  if (trackIds.length === 0) return null
+  if (current === null) return playAll(trackIds)
   return insertTracks(current, parseIds(current.trackIds).length, trackIds)
+}
+
+/**
+ * Ordered-list position of the playing track: the persisted currentTrackId
+ * when present in the list, else currentPlaying.
+ */
+function playingOrderedPosition(current: QueueState, ids: readonly string[]): number {
+  if (current.currentTrackId) {
+    const at = ids.indexOf(current.currentTrackId)
+    if (at >= 0) return at
+  }
+  return current.currentPlaying ?? -1
+}
+
+/** Positions after the playing track that hold radio tracks, in order. */
+function upcomingRadioPositions(current: QueueState): number[] {
+  if (!current.radio) return []
+  const ids = parseIds(current.trackIds)
+  const radioIds = new Set(current.radio.trackIds)
+  const positions: number[] = []
+  for (let i = playingOrderedPosition(current, ids) + 1; i < ids.length; i++) {
+    if (radioIds.has(ids[i])) positions.push(i)
+  }
+  return positions
+}
+
+/** Ordered position of the next radio track still to play, or null. */
+export function firstUpcomingRadioPosition(current: QueueState): number | null {
+  return upcomingRadioPositions(current)[0] ?? null
+}
+
+/** How many radio tracks are still to play after the current one. */
+export function upcomingRadioCount(current: QueueState): number {
+  return upcomingRadioPositions(current).length
 }
 
 /**

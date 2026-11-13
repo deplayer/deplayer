@@ -233,6 +233,9 @@ export const tables = {
       repeat: State.SQLite.boolean({ default: false }),
       // Shuffle order: Int32 LE indices into the ordered list (null = unshuffled)
       randomOrder: State.SQLite.blob({ nullable: true }),
+      // Active Radio: { seed, trackIds } (null = none). Every queue
+      // replacement clears it.
+      radio: State.SQLite.json({ nullable: true }),
       updatedAt: State.SQLite.integer({}),
     },
   }),
@@ -381,6 +384,17 @@ const queueHeadAfterListEdit = (queueId: string, currentPlaying: number | undefi
   tables.queue
     .update({ currentPlaying: currentPlaying ?? null, currentTrackId, randomOrder: null, updatedAt: Date.now() })
     .where('id', '=', queueId)
+
+/** Decode the queue head's `radio` JSON cell (raw SQL returns it as text). */
+const parseRadioCell = (cell: unknown): { seed: { kind: 'track' | 'artist' | 'album'; id: string; label: string }; trackIds: string[] } | null => {
+  if (!cell) return null
+  try {
+    const value = typeof cell === 'string' ? JSON.parse(cell) : cell
+    return value && Array.isArray(value.trackIds) && value.seed ? value : null
+  } catch {
+    return null
+  }
+}
 
 const materializers = State.SQLite.materializers(events, {
   // Settings materializers
@@ -777,6 +791,7 @@ const materializers = State.SQLite.materializers(events, {
         shuffle,
         repeat,
         randomOrder,
+        radio: null,
         updatedAt: now,
       })
       .onConflict('id', 'update', {
@@ -785,6 +800,8 @@ const materializers = State.SQLite.materializers(events, {
         shuffle,
         repeat,
         randomOrder,
+        // Replacing the queue ends any Radio (CONTEXT.md).
+        radio: null,
         updatedAt: now,
       })
     // Rebuild the ordered rows from the event array. Deterministic ids
@@ -858,11 +875,28 @@ const materializers = State.SQLite.materializers(events, {
           currentPlaying: null,
           currentTrackId: null,
           randomOrder: null,
+          radio: null,
           updatedAt: now,
         })
         .where('id', '=', queueId),
     ]
   },
+
+  'v1.RadioTracksAdded': ({ queueId, seed, trackIds }: { readonly queueId: string; readonly seed: { readonly kind: 'track' | 'artist' | 'album'; readonly id: string; readonly label: string }; readonly trackIds: readonly string[] }, { query }) => {
+    const rows = query({
+      query: 'SELECT radio FROM queue WHERE id = $queueId',
+      bindValues: { queueId },
+    }) as Array<{ radio: string | null }>
+    const existing = parseRadioCell(rows[0]?.radio)
+    const radio = {
+      seed: existing?.seed ?? seed,
+      trackIds: Array.from(new Set([...(existing?.trackIds ?? []), ...trackIds])),
+    }
+    return tables.queue.update({ radio, updatedAt: Date.now() }).where('id', '=', queueId)
+  },
+
+  'v1.RadioEnded': ({ queueId }: { readonly queueId: string }) =>
+    tables.queue.update({ radio: null, updatedAt: Date.now() }).where('id', '=', queueId),
 
   'v1.QueueShuffleToggled': ({ queueId, shuffle, currentPlaying, randomOrder }: { readonly queueId: string; readonly shuffle: boolean; readonly currentPlaying?: number; readonly randomOrder?: readonly number[] }) => {
     const now = Date.now()

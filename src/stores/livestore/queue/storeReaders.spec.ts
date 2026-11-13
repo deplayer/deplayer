@@ -126,6 +126,7 @@ describe('readQueue', () => {
       currentTrackId: null,
       shuffle: true,
       repeat: false,
+      radio: null,
     })
   })
 
@@ -142,6 +143,7 @@ describe('readQueue', () => {
       currentTrackId: null,
       shuffle: false,
       repeat: true,
+      radio: null,
     })
   })
 
@@ -160,6 +162,7 @@ describe('readQueue', () => {
       currentTrackId: null,
       shuffle: true,
       repeat: false,
+      radio: null,
     })
   })
 
