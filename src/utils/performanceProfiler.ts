@@ -21,7 +21,8 @@ type TimingEntry = {
 class PerformanceProfiler {
   private timings: Map<string, TimingEntry> = new Map()
   private marks: Array<{ name: string; time: number }> = []
-  private enabled = true
+  // Off in production: report() logs to the console on every sync flush.
+  private enabled = Boolean(import.meta.env?.DEV)
   
   enable() { this.enabled = true }
   disable() { this.enabled = false }
@@ -107,6 +108,8 @@ class PerformanceProfiler {
     }
     
     console.groupEnd()
+    // Each report covers one run; keeping old marks made every report longer.
+    this.clear()
   }
   
   clear(): void {

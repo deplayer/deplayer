@@ -36,6 +36,30 @@ const SYNC_PAGE_SIZE = 500
 // re-runs the subscribed aggregates (live counts, favorites, queue), not the
 // collection rows — so data visibility tracks every page without thrash.
 
+/**
+ * Pacing keeps the UI responsive during a sync. Every committed page is also
+ * materialized by LiveStore on the main thread, so a fast provider (search3
+ * pages of 500 songs) would otherwise keep the main thread busy for the whole
+ * sync (measured: Home at 8 fps). After each page the sync idles about twice
+ * as long as the commit took (~1/3 of the main thread), and live queries
+ * refresh at most every REFRESH_INTERVAL_MS.
+ */
+const REFRESH_INTERVAL_MS = 2000
+const MAX_IDLE_MS = 2000
+
+export interface SyncPacing {
+  now(): number
+  sleep(ms: number): Promise<void>
+}
+
+const realPacing: SyncPacing = {
+  now: () => performance.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}
+
+/** Idle time after a page whose commit took `workMs`. */
+export const idleAfterPage = (workMs: number): number => Math.min(MAX_IDLE_MS, Math.round(workMs * 2))
+
 /** A Provider that supports incremental streaming sync. */
 export interface StreamingProvider extends IMusicProvider {
   getScanStatus: () => Promise<ScanStatus>
@@ -87,6 +111,7 @@ export async function syncProvider(
   liveStore: LiveStore,
   providerKey: string,
   provider: StreamingProvider,
+  pacing: SyncPacing = realPacing,
 ): Promise<ProviderSyncResult> {
   batchedMediaCommitter.setStore(liveStore)
 
@@ -121,6 +146,7 @@ export async function syncProvider(
     let added = 0
     let nextCursor: number | null = cursor
     let complete = false
+    let lastRefresh = -Infinity
 
     for (;;) {
       const next = await stream.next()
@@ -130,10 +156,12 @@ export async function syncProvider(
       }
       const page = next.value
 
+      const workStart = pacing.now()
       if (page.media.length > 0) {
         await batchedMediaCommitter.add(page.media, { skipRefresh: true })
         await batchedMediaCommitter.flush({ skipRefresh: true })
       }
+      const workMs = pacing.now() - workStart
       nextCursor = page.nextCursor
       complete = !page.hasMore
       pages++
@@ -161,9 +189,13 @@ export async function syncProvider(
       // callback, and serializing that wait with page consumption would let
       // a busy main thread throttle sync throughput. refreshPending
       // coalesces overlapping calls; the saga's final refresh closes out.
-      void batchedMediaCommitter.refresh('SyncProvider.progress')
+      if (pacing.now() - lastRefresh >= REFRESH_INTERVAL_MS) {
+        lastRefresh = pacing.now()
+        void batchedMediaCommitter.refresh('SyncProvider.progress')
+      }
 
       if (complete) break
+      await pacing.sleep(idleAfterPage(workMs))
     }
 
     logger.debug(`Sync complete for ${provider.providerKey}`)

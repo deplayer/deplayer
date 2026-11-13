@@ -7,6 +7,7 @@ import type {
 import type { NormalizedMedia } from '../../../utils/normalizeMedia'
 import type { LiveStore } from '../accessor'
 import {
+  idleAfterPage,
   syncProvider,
   isStreamingProvider,
   type StreamingProvider,
@@ -211,7 +212,7 @@ describe('ProviderSync', () => {
     expect(lastStream(provider).return).not.toHaveBeenCalled()
   })
 
-  it('publishes progress and refreshes every page, then clears on completion', async () => {
+  it('publishes progress every page, then clears on completion', async () => {
     const pages = Array.from({ length: 11 }, (_, i) =>
       makePage([{ id: `t${i}` } as unknown as NormalizedMedia], i < 10, i + 1),
     )
@@ -224,11 +225,6 @@ describe('ProviderSync', () => {
     )
 
     expect(result).toEqual({ status: 'synced', pages: 11 })
-    // Reactive refresh per page: every committed page becomes visible
-    // immediately (the count climbs per page, no multi-page staircase).
-    // Determinate: the fake scan exposes a count of 100.
-    expect(refreshSpy).toHaveBeenCalledTimes(11)
-    expect(refreshSpy).toHaveBeenCalledWith('SyncProvider.progress')
     // Progress published at start (added 0), then after every page (1 item
     // per page in the fake — the last publish is page 11), then cleared in
     // finally.
@@ -253,6 +249,39 @@ describe('ProviderSync', () => {
       added: 0,
       total: 0,
     })
+  })
+
+  it('refreshes live queries at most every 2 s while pages stream', async () => {
+    const pages = Array.from({ length: 11 }, (_, i) =>
+      makePage([{ id: `t${i}` } as unknown as NormalizedMedia], i < 10, i + 1),
+    )
+    let clock = 0
+    const pacing = { now: () => clock, sleep: async () => { clock += 500 } }
+
+    await syncProvider(fakeLiveStore, 'test', makeProvider(pages) as StreamingProvider, pacing)
+
+    // Pages land every 500 ms: refreshes at 0, 2000 and 4000 ms only.
+    expect(refreshSpy).toHaveBeenCalledTimes(3)
+    expect(refreshSpy).toHaveBeenCalledWith('SyncProvider.progress')
+  })
+
+  it('leaves the main thread idle about twice as long as each page took to commit', async () => {
+    const pages = [
+      makePage([{ id: 't1' } as unknown as NormalizedMedia], true, 1),
+      makePage([{ id: 't2' } as unknown as NormalizedMedia], false, 2),
+    ]
+    let clock = 0
+    vi.mocked(batchedMediaCommitter.flush).mockImplementation(async () => { clock += 120 })
+    const sleep = vi.fn(async () => {})
+
+    await syncProvider(fakeLiveStore, 'test', makeProvider(pages) as StreamingProvider, { now: () => clock, sleep })
+
+    expect(sleep).toHaveBeenCalledWith(240)
+  })
+
+  it('caps the idle wait so a slow commit cannot stall the sync', () => {
+    expect(idleAfterPage(10_000)).toBe(2000)
+    expect(idleAfterPage(50)).toBe(100)
   })
 
   it('publishes an indeterminate progress when the scan exposes no count', async () => {
