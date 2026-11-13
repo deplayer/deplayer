@@ -46,8 +46,31 @@ The page size a saved album-list cursor was produced with. A resume whose page s
 _Avoid_: cursor version
 
 
+**Radio**:
+An endless stream of tracks similar to a **Seed**, extended as it plays. Started explicitly ("Start radio") it replaces the **Playback queue**; started by **Autoplay** it continues after it.
+_Avoid_: station (reserved for server-curated stations), mix
+
+**Seed**:
+The track, artist or album a **Radio** is built from.
+
+**Autoplay**:
+Starting a **Radio** automatically when the **Playback queue** runs out, seeded by the last track played.
+_Avoid_: auto mode, continuous play
+
+**Outside track**:
+A track a Provider offers but your library does not hold (e.g. an Octo YouTube preview). It can be played and hearted; a heart asks the Provider to acquire it, after which it arrives as an ordinary library track.
+_Avoid_: external song, preview (the playback, not the track)
+
 ## Relationships
 - A **Streaming provider** owns exactly one **Sync resume state** row, keyed by its provider key
+- An **Outside track** is kept in the collection so the **Playback queue** can hold it across reloads, but it never appears in the **Collection window**, its counts, or Play All — except that a hearted, not-yet-acquired one appears under the favorites filter, marked as outside. Once the Provider acquires it, the library copy supersedes it (matched by Provider, artist and title) and inherits its queue places and heart
+- A **Radio** draws on the Provider's own similar-tracks answer when the Provider offers one (Octo), which may include **Outside tracks**; otherwise it falls back to similarity over your own library, and contains library tracks only
+- Every Subsonic Provider is told when one of its tracks starts playing and when it counts as played; that is what lets a learning **Radio** (Octo) adapt and keeps the server's play counts current
+- A heart is always mirrored to the track's Subsonic Provider: on a library track it is a server-side favorite; on an **Outside track** it asks the Provider to acquire it. Removing a heart does not cancel an acquisition in flight
+- **Autoplay** is on by default and can be switched off from the player; it never starts while repeat is on (repeat restarts the **Playback queue** instead)
+- A **Radio**'s upcoming tracks live in the **Playback queue**, marked as radio tracks, and can be removed, reordered or jumped to like any other; it tops itself up as they run low. Tracks queued with "play next" play before the remaining radio tracks
+- Replacing the **Playback queue** (playing an album, Play All, etc.) ends the current **Radio**; only **Autoplay** can start a new one, seeded from the new queue's last track
+- Provider search results that are **Outside tracks** are stored as such, never as library tracks; showing them in the search view is not yet part of the model
 - A **Sync resume state** is written only after its page committed (BatchedMediaCommitter flush success); a failed flush must leave the row untouched
 - **Cursor geometry** is persisted alongside the cursor it describes
 - A **Stream source** of blob kind is released exactly when playback moves past it (PlaybackController), or when the SongView download list is replaced/unmounted
