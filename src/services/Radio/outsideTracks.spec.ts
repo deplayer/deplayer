@@ -66,4 +66,14 @@ describe('pruneOutsideTracks', () => {
     expect(store.query(tables.media.select('id').orderBy('id', 'asc'))).toEqual(['hearted', 'queued', 'seed'])
     await store.shutdownPromise()
   })
+
+  it('does not supersede the track that is playing right now', async () => {
+    const store = await makeTestStore()
+    store.commit(mediaEvents.mediaBulkAdded({ media: [track('away', 'Song', 'Band', true)] }))
+    await startRadioAction(store, { kind: 'track', id: 'away', label: 'Song' }, ['away'])
+    store.commit(mediaEvents.mediaBulkAdded({ media: [track('owned', 'Song', 'Band', false)] }))
+    expect(supersedeOutsideTracks(store)).toBe(0)
+    expect((await readQueue(store))?.trackIds).toEqual(['away'])
+    await store.shutdownPromise()
+  })
 })

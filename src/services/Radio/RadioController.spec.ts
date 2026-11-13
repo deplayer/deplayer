@@ -114,7 +114,7 @@ describe('RadioController', () => {
     localCandidates.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(['r1']) }))
     const pending = c.onTrackStarted()
     await vi.waitFor(() => expect(localCandidates).toHaveBeenCalled())
-    await c.onIdle()
+    await c.onIdle('end-of-queue')
     release()
     await pending
     expect(dispatch).toHaveBeenCalledWith({ type: types.PLAY_NEXT })
@@ -123,7 +123,21 @@ describe('RadioController', () => {
   it('tells the user when the radio finds nothing at the end of the queue', async () => {
     suggestions = []
     await playAllAction(store, ['a1'])
-    await controller().onIdle()
+    await controller().onIdle('end-of-queue')
     expect(notify).toHaveBeenCalledWith('notifications.radio.empty')
+  })
+
+  it('a failing start tells the user instead of throwing', async () => {
+    localCandidates.mockRejectedValueOnce(new Error('sql'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(controller().start({ kind: 'track', id: 'a1', label: 'a1' })).resolves.toBeUndefined()
+    expect(notify).toHaveBeenCalledWith('notifications.radio.empty')
+  })
+
+  it('a stop that is not the end of the queue does not resume playback', async () => {
+    await playAllAction(store, ['a1'])
+    await controller().onIdle('stopped')
+    expect(localCandidates).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
   })
 })

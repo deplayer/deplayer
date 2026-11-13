@@ -108,3 +108,11 @@ describe('SubsonicApiProvider.getSimilarSongs2', () => {
     expect(await provider.getSimilarSongs2('seed1', 25)).toEqual([])
   })
 })
+
+describe('SubsonicApiProvider.getSimilarSongs2 timeout', () => {
+  it('bounds the radio request so the library fallback can take over', async () => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { 'subsonic-response': { status: 'ok', similarSongs2: {} } } })
+    await new SubsonicApiProvider({ baseUrl: 'https://octo.example', user: 'u', password: 'p' }, 'subsonic').getSimilarSongs2('x', 5)
+    expect(get.mock.calls[0][1]).toMatchObject({ timeout: 10000 })
+  })
+})

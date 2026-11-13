@@ -4,6 +4,9 @@ import { subsonicTrackRef, type SubsonicEndpoint } from './trackRef'
 
 type Params = Record<string, string | number | boolean>
 
+/** A hung server must fail, so radio can fall back to the library. */
+const SUBSONIC_TIMEOUT_MS = 5000
+
 export interface SubsonicResponse {
   readonly status: 'ok' | 'failed'
   readonly error?: { readonly code: number; readonly message: string }
@@ -16,7 +19,7 @@ export async function subsonicGet(endpoint: SubsonicEndpoint, method: string, pa
   for (const [key, value] of Object.entries({ ...endpoint.auth, f: 'json', ...params })) {
     url.searchParams.set(key, String(value))
   }
-  const { data } = await axios.get(url.toString())
+  const { data } = await axios.get(url.toString(), { timeout: SUBSONIC_TIMEOUT_MS })
   const body = data?.['subsonic-response'] as SubsonicResponse | undefined
   if (!body) throw new Error(`Subsonic ${method}: empty response`)
   if (body.status !== 'ok') throw new Error(body.error?.message ?? `Subsonic ${method} failed`)

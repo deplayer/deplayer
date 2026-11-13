@@ -54,6 +54,15 @@ export class RadioController {
 
   /** Replace the queue with a Radio built from `seed` and play its first track. */
   async start(seed: RadioSeed): Promise<void> {
+    try {
+      await this.startRadio(seed)
+    } catch (error) {
+      console.warn('[radio] Could not start the radio:', error instanceof Error ? error.message : error)
+      this.opts.notify('notifications.radio.empty')
+    }
+  }
+
+  private async startRadio(seed: RadioSeed): Promise<void> {
     const store = this.opts.getStore()
     if (!store) return
     const anchor = this.resolveAnchor(store, seed)
@@ -75,8 +84,12 @@ export class RadioController {
     return this.maintain(false)
   }
 
-  /** Playback stopped with nothing left: extend if possible, then resume. */
-  onIdle(): Promise<void> {
+  /**
+   * Playback went idle. Only running off the end of the queue extends and
+   * resumes; a user Stop or a dead stream must not restart music.
+   */
+  onIdle(reason?: string): Promise<void> {
+    if (reason !== 'end-of-queue') return Promise.resolve()
     return this.maintain(true)
   }
 

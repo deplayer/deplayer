@@ -345,7 +345,7 @@ describe('PlaybackController', () => {
 
       expect(result).toEqual({ status: 'idle', reason: 'end-of-queue' })
       expect(transport.play).not.toHaveBeenCalled()
-      expect(dispatch).toHaveBeenCalledWith({ type: 'PLAYBACK_IDLE' })
+      expect(dispatch).toHaveBeenCalledWith({ type: 'PLAYBACK_IDLE', reason: 'end-of-queue' })
     })
 
     it('does not signal PLAYBACK_IDLE for a superseded request', async () => {
@@ -357,7 +357,7 @@ describe('PlaybackController', () => {
 
       expect(first).toEqual({ status: 'idle', reason: 'superseded' })
       expect(second.status).toBe('started')
-      expect(dispatch).not.toHaveBeenCalledWith({ type: 'PLAYBACK_IDLE' })
+      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PLAYBACK_IDLE' }))
     })
 
     it('does not infinitely loop on missing stream', async () => {

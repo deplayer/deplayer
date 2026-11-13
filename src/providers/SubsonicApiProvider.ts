@@ -237,7 +237,8 @@ export default class SubsonicApiProvider implements IMusicProvider {
     for (const [key, value] of Object.entries({ u: this.user, p: this.password, c: "deplayer", v: "1.16.1", f: "json", id, count: String(count) })) {
       url.searchParams.set(key, value);
     }
-    const result = await axios.get(url.toString());
+    // Octo builds radio on demand; bounded so the library fallback can take over.
+    const result = await axios.get(url.toString(), { timeout: 10000 });
     const songs = result.data?.["subsonic-response"]?.similarSongs2?.song ?? [];
     return this.mapSongs(songs);
   }

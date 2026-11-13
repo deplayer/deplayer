@@ -110,3 +110,14 @@ describe('commitRadioMedia', () => {
     await store.shutdownPromise()
   })
 })
+
+describe('commitRadioMedia keeps every track it returns', () => {
+  it('does not delete an Outside track that has a library copy in the same batch', async () => {
+    const store = await makeTestStore()
+    const single = normalizeMedia({ title: 'Hit', artistName: 'A', albumName: 'Single', outside: true, stream: { subsonic: { service: 'subsonic', uris: [{ uri: 'https://o/rest/stream.view?id=1' }] } } })
+    const album = normalizeMedia({ title: 'Hit', artistName: 'A', albumName: 'LP', stream: { subsonic: { service: 'subsonic', uris: [{ uri: 'https://o/rest/stream.view?id=2' }] } } })
+    await commitRadioMedia(store, [single, album])
+    expect(store.query(tables.media.select('id').where('id', '=', single.media.id))).toEqual([single.media.id])
+    await store.shutdownPromise()
+  })
+})

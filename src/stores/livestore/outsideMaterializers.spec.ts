@@ -7,7 +7,7 @@ const item = (id: string, outside: boolean, artist = 'Away Artist') => ({
   id,
   title: id,
   artist: { id: artist.toLowerCase().replace(/ /g, '-'), name: artist },
-  album: { id: `${artist}-album`, name: 'Album', artistId: artist.toLowerCase().replace(/ /g, '-') },
+  album: { id: `${artist}-album`, name: 'Album', artistId: artist.toLowerCase().replace(/ /g, '-'), thumbnailUrl: 'https://img/cover.jpg', year: 2001 },
   type: 'audio',
   stream: {},
   genres: ['Shoegaze'],
@@ -30,9 +30,21 @@ describe('Outside track materialization', () => {
     store.commit(mediaEvents.mediaBulkAdded({ media: [item('song', true)] }))
     store.commit(mediaEvents.mediaBulkUpdated({ media: [item('song', false)] }))
     expect(store.query(tables.artists.select())).toHaveLength(1)
-    expect(store.query(tables.albums.select())).toHaveLength(1)
+    expect(store.query(tables.albums.select('thumbnailUrl', 'year'))).toEqual([{ thumbnailUrl: 'https://img/cover.jpg', year: 2001 }])
     expect(store.query(tables.mediaGenres.select())).toHaveLength(1)
     expect(store.query(tables.media.select())[0].outside).toBe(false)
+    await store.shutdownPromise()
+  })
+})
+
+describe('single-track add over an Outside row', () => {
+  it('a library add with the same id clears the outside flag and derives its rows', async () => {
+    const store = await makeTestStore()
+    store.commit(mediaEvents.mediaBulkAdded({ media: [item('song', true)] }))
+    const { id, title, artist, album, type, stream, genres } = item('song', false)
+    store.commit(mediaEvents.mediaAdded({ id, title, artist, album, type, stream, genres }))
+    expect(store.query(tables.media.select())[0].outside).toBe(false)
+    expect(store.query(tables.artists.select())).toHaveLength(1)
     await store.shutdownPromise()
   })
 })

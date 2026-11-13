@@ -59,3 +59,11 @@ describe('subsonicApi', () => {
     expect(await hasOctoRadio(endpoint)).toBe(false)
   })
 })
+
+describe('subsonicApi timeouts', () => {
+  it('bounds every Subsonic request so a hung server falls back instead of stalling', async () => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValue(ok())
+    await subsonicGet(endpoint, 'ping')
+    expect(get.mock.calls[0][1]).toMatchObject({ timeout: 5000 })
+  })
+})

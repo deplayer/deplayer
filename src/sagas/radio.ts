@@ -37,8 +37,8 @@ function* radioSaga(store: Store): SagaIterator {
   yield takeEvery(types.TRACK_STARTED, function* () {
     yield call(() => controller.onTrackStarted())
   })
-  yield takeEvery(types.PLAYBACK_IDLE, function* () {
-    yield call(() => controller.onIdle())
+  yield takeEvery(types.PLAYBACK_IDLE, function* ({ reason }: { type: string; reason?: string }) {
+    yield call(() => controller.onIdle(reason))
   })
 }
 

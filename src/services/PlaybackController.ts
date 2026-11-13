@@ -106,7 +106,7 @@ export class PlaybackController {
         // Audio was stopped and no track replaced it (end of queue, dead streams).
         // Superseded requests hand off to a newer one; store-unavailable may abort before stopping.
         if (outcome.status === 'idle' && outcome.reason !== SUPERSEDED && outcome.reason !== 'store-unavailable') {
-          this.dispatch({ type: 'PLAYBACK_IDLE' })
+          this.dispatch({ type: 'PLAYBACK_IDLE', reason: outcome.reason })
         }
         return outcome
       })

@@ -28,8 +28,11 @@ const providerSet = (flat: string) => new Set(flat.split(',').filter(Boolean))
  * are left alone. Returns how many were superseded.
  */
 export function supersedeOutsideTracks(store: LiveStore): number {
+  // The playing track is left for the next track change: superseding it
+  // would delete the row the player and views are showing.
   const outside = store.query({
-    query: 'SELECT id, title, artistName, providersFlat FROM media WHERE outside = 1',
+    query: `SELECT id, title, artistName, providersFlat FROM media WHERE outside = 1
+      AND id NOT IN (SELECT currentTrackId FROM queue WHERE currentTrackId IS NOT NULL)`,
     bindValues: [],
   }) as Row[]
   let superseded = 0
