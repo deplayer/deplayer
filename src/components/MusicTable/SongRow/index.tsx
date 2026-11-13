@@ -102,6 +102,7 @@ const SongRow = React.memo((props: Props) => {
   }
 
   const shouldShowCover = !disableCovers && !slim && song.cover && mqlMatch
+  const isRadioTrack = Boolean(props.queue?.radio?.trackIds.includes(song.id))
 
   return (
     <div role="button" tabIndex={0} onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && onClick) onClick() }}
@@ -123,14 +124,31 @@ const SongRow = React.memo((props: Props) => {
             {song.track && <span className='mr-1 text-primary text-xl font-bold inline-block'>{song.track}</span>}
             {song.title || nonAvailable}
           </Link>
+          {song.outside && (
+            <span data-testid="outside-badge" className="badge badge-outline badge-sm ml-2 align-middle">
+              <Icon icon='faGlobe' className='mr-1' />
+              <Translate value='radio.outside' />
+            </span>
+          )}
+          {isRadioTrack && (
+            <span data-testid="radio-badge" className="badge badge-ghost badge-sm ml-2 align-middle">
+              <Icon icon='faTowerBroadcast' className='mr-1' />
+              <Translate value='radio.badge' />
+            </span>
+          )}
         </div>
         <div className='text-base-content/70 text-sm'>
           {song.albumName || nonAvailable}
         </div>
         <div className='text-sm'>
-          <Link to={`/artist/${song.artistId || ''}`} className="text-base-content/70 hover:text-primary">
-            {song.artistName || nonAvailable}
-          </Link>
+          {song.outside ? (
+            // Outside tracks have no artist page (no library artist row).
+            <span className="text-base-content/70">{song.artistName || nonAvailable}</span>
+          ) : (
+            <Link to={`/artist/${song.artistId || ''}`} className="text-base-content/70 hover:text-primary">
+              {song.artistName || nonAvailable}
+            </Link>
+          )}
         </div>
         {props.slim && (
           <div className='inline-block text-base-content/60 text-sm'>{getDurationStr(song.duration || 0)}</div>

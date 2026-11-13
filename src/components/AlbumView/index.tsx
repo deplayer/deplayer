@@ -71,6 +71,10 @@ export default function AlbumView() {
     }
   }
 
+  const startRadio = () => {
+    dispatch({ type: types.START_RADIO, seed: { kind: 'album', id: albumId, label: album.name } })
+  }
+
   return (
     <div className="album-view z-10 w-full">
       {/* Netflix-style Hero */}
@@ -103,6 +107,10 @@ export default function AlbumView() {
             <Button onClick={shuffleAlbum} transparent>
               <Icon icon="faRandom" className="mr-2" />
               <Translate value="common.shuffle" />
+            </Button>
+            <Button onClick={startRadio} transparent>
+              <Icon icon="faTowerBroadcast" className="mr-2" />
+              <Translate value="radio.start" />
             </Button>
           </div>
         </div>

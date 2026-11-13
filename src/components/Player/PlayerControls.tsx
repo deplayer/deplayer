@@ -421,6 +421,7 @@ class PlayerControls extends React.Component<Props, State> {
                           currentPlaying={currentPlaying}
                           repeat={this.props.queue?.repeat}
                           shuffle={this.props.queue?.shuffle}
+                          radio={Boolean(this.props.queue?.radio)}
                         />
                         {(internalPlayer && this.props.showSpectrum) && (
                           <div className='mr-4 hidden md:block'>

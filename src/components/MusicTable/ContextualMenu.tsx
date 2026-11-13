@@ -141,6 +141,7 @@ const ContextualMenu = (props: MenuProps) => {
   const getMenuItems = useCallback(() => {
     const items = []
     items.push('play')
+    items.push('startRadio')
     if (!disableAddButton) {
       items.push('addToQueue')
     }
@@ -205,6 +206,11 @@ const ContextualMenu = (props: MenuProps) => {
 
   const handlePlay = () => {
     onClick()
+    closeMenu()
+  }
+
+  const handleStartRadio = () => {
+    props.dispatch({ type: types.START_RADIO, seed: { kind: 'track', id: song.id, label: song.title } })
     closeMenu()
   }
 
@@ -309,6 +315,9 @@ const ContextualMenu = (props: MenuProps) => {
     switch (action) {
       case 'play':
         handlePlay()
+        break
+      case 'startRadio':
+        handleStartRadio()
         break
       case 'addToQueue':
         addToQueue()
@@ -417,6 +426,21 @@ const ContextualMenu = (props: MenuProps) => {
             </Button>
           </div>
 
+          <div role="menuitem" tabIndex={-1}>
+            <Button
+              fullWidth
+              transparent
+              alignLeft
+              onClick={handleStartRadio}
+              className={getButtonClassName(menuItems.indexOf('startRadio'))}
+            >
+              <Icon icon='faTowerBroadcast' className='mr-2' aria-hidden="true" />
+              <span className="truncate">
+                <Translate value='radio.start' />
+              </span>
+            </Button>
+          </div>
+
           {!disableAddButton && (
             <div role="menuitem" tabIndex={-1}>
               <Button
@@ -424,7 +448,7 @@ const ContextualMenu = (props: MenuProps) => {
                 transparent
                 alignLeft
                 onClick={addToQueue}
-                className={getButtonClassName(1)}
+                className={getButtonClassName(menuItems.indexOf('addToQueue'))}
               >
                 <Icon
                   icon='faPlusCircle'
@@ -445,7 +469,7 @@ const ContextualMenu = (props: MenuProps) => {
                 transparent
                 alignLeft
                 onClick={handleAddNext}
-                className={getButtonClassName(disableAddButton ? 2 : 2)}
+                className={getButtonClassName(menuItems.indexOf('addNext'))}
               >
                 <Icon
                   icon='faPlusCircle'

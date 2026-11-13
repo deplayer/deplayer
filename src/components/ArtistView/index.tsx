@@ -91,6 +91,10 @@ export default function ArtistView() {
     }
   }
 
+  const startRadio = () => {
+    dispatch({ type: types.START_RADIO, seed: { kind: 'artist', id: artistId, label: artist.name } })
+  }
+
   const visibleTracks = showAllTracks ? popularTracks.slice(0, 10) : popularTracks.slice(0, 5)
 
   return (
@@ -125,6 +129,10 @@ export default function ArtistView() {
             <Button onClick={shuffleAll} transparent>
               <Icon icon="faRandom" className="mr-2" />
               <Translate value="common.shuffle" />
+            </Button>
+            <Button onClick={startRadio} transparent>
+              <Icon icon="faTowerBroadcast" className="mr-2" />
+              <Translate value="radio.start" />
             </Button>
           </div>
           {artistMetadata?.relations && (

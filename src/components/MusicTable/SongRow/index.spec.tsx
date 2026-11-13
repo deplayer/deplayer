@@ -105,3 +105,31 @@ describe('SongRow', () => {
     expect(mockOnClick).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('SongRow markers', () => {
+  const baseSong = (overrides: Partial<MediaRow>): MediaRow => ({
+    id: 's1', title: 'title', cover: null, artistId: 'a', albumId: 'b', artistName: 'Artist', albumName: 'Album',
+    type: 'audio', duration: 100, playCount: 0, track: null, discNumber: null, stream: {}, genres: [],
+    externalId: null, shareUrl: null, filePath: null, genresFlat: '', providersFlat: '', outside: false, ...overrides,
+  })
+
+  it('marks an Outside track and does not link to its missing artist page', () => {
+    setup({ song: baseSong({ outside: true }) })
+    expect(screen.getByTestId('outside-badge')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Artist' })).toBeNull()
+  })
+
+  it('marks a track the Radio placed in the queue', () => {
+    setup({
+      song: baseSong({}),
+      queue: { trackIds: ['s1'], currentPlaying: 0, radio: { seed: { kind: 'track', id: 'x', label: 'x' }, trackIds: ['s1'] } },
+    })
+    expect(screen.getByTestId('radio-badge')).toBeTruthy()
+  })
+
+  it('shows no markers on a plain library track', () => {
+    setup({ song: baseSong({}) })
+    expect(screen.queryByTestId('outside-badge')).toBeNull()
+    expect(screen.queryByTestId('radio-badge')).toBeNull()
+  })
+})

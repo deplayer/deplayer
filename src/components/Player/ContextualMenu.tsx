@@ -15,9 +15,9 @@ import VolumeControl from './VolumeControl'
 import * as types from '../../constants/ActionTypes'
 import Controls from './Controls'
 import { State } from '../../reducers'
-import { useQueue } from '../../stores/livestore/hooks'
+import { useAppSettings, useCurrentPlayingSongId, useMediaById, useQueue } from '../../stores/livestore/hooks'
 import { getActiveTrackIds } from '../../stores/livestore/queue'
-import { toggleRepeatAction, toggleShuffleAction } from '../../stores/livestore/actions'
+import { saveSettingsAction, toggleRepeatAction, toggleShuffleAction } from '../../stores/livestore/actions'
 
 const MENU_ID = 'context-menu-player'
 
@@ -43,6 +43,10 @@ const ContextualMenu = () => {
   const liveStore = useAppStore()
   
   const trackIds = getActiveTrackIds(liveQueue)
+  const appSettings = useAppSettings()
+  const autoplay = appSettings?.autoplay?.enabled !== false
+  const currentSongId = useCurrentPlayingSongId()
+  const currentSong = useMediaById(currentSongId)
 
   const setVolume = (value: number | number[]) => {
     dispatch({ type: types.VOLUME_SET, value: value })
@@ -239,6 +243,48 @@ const ContextualMenu = () => {
                 </div>
               </Button>
             </Item>
+            <Item className={itemClasses}>
+              <Button
+                fullWidth
+                transparent
+                alignLeft
+                onClick={() => {
+                  saveSettingsAction(liveStore, { app: { autoplay: { enabled: !autoplay } } })
+                }}
+              >
+                <div className='flex items-center justify-between w-full gap-2'>
+                  <div className='flex items-center'>
+                    <Icon icon='faInfinity' className='mr-2' />
+                    <Translate value='radio.autoplay' />
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={autoplay}
+                    readOnly
+                    aria-label={I18n.t('radio.autoplay')}
+                    className="toggle toggle-primary toggle-sm"
+                  />
+                </div>
+              </Button>
+            </Item>
+            {currentSong && (
+              <Item className={itemClasses}>
+                <Button
+                  fullWidth
+                  transparent
+                  alignLeft
+                  onClick={() => dispatch({
+                    type: types.START_RADIO,
+                    seed: { kind: 'track', id: currentSong.id, label: currentSong.title },
+                  })}
+                >
+                  <div className='flex items-center w-full'>
+                    <Icon icon='faTowerBroadcast' className='mr-2' />
+                    <Translate value='radio.fromSong' />
+                  </div>
+                </Button>
+              </Item>
+            )}
           </>
         )}
         {(showStartPlaying && trackIds.length) &&
