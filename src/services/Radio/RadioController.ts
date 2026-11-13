@@ -1,0 +1,156 @@
+/**
+ * Keeps the Radio going (CONTEXT.md, Radio and Autoplay): starts a Radio
+ * from a seed, tops it up when few radio tracks remain, and starts one by
+ * Autoplay when the last queued track begins. Driven by the radio saga.
+ */
+
+import * as types from '../../constants/ActionTypes'
+import type { LiveStore } from '../../stores/livestore/accessor'
+import { tables } from '../../stores/livestore/schema'
+import { rawToMediaRow } from '../../stores/livestore/transformMedia'
+import {
+  extendRadioAction,
+  parseIds,
+  readQueue,
+  startRadioAction,
+  upcomingRadioCount,
+  type QueueState,
+  type RadioSeed,
+} from '../../stores/livestore/queue'
+import type { SettingsShape } from '../settings/shape'
+import type { MediaRow } from '../../types/media'
+import { fetchRadioBatch, type RadioDeps } from './RadioService'
+
+/** Radio tracks fetched per batch, and the top-up threshold. */
+export const RADIO_BATCH = 10
+export const RADIO_REFILL_AT = 3
+
+export interface RadioControllerOptions {
+  getStore(): LiveStore | null
+  getSettings(): Promise<SettingsShape>
+  makeDeps(store: LiveStore, settings: SettingsShape): RadioDeps
+  dispatch(action: { type: string; [key: string]: unknown }): void
+  /** Show a translated message (i18n key). */
+  notify(key: string): void
+  isPlaying(): boolean
+}
+
+/** Autoplay is on unless explicitly switched off. */
+export const autoplayEnabled = (settings: SettingsShape): boolean =>
+  settings.app.autoplay?.enabled !== false
+
+const playingPosition = (queue: QueueState, ids: readonly string[]): number => {
+  const at = queue.currentTrackId ? ids.indexOf(queue.currentTrackId) : -1
+  return at >= 0 ? at : (queue.currentPlaying ?? 0)
+}
+
+export class RadioController {
+  private busy = false
+  private resumePending = false
+
+  constructor(private readonly opts: RadioControllerOptions) {}
+
+  /** Replace the queue with a Radio built from `seed` and play its first track. */
+  async start(seed: RadioSeed): Promise<void> {
+    const store = this.opts.getStore()
+    if (!store) return
+    const anchor = this.resolveAnchor(store, seed)
+    if (!anchor) return
+    const before = await readQueue(store)
+    const settings = await this.opts.getSettings()
+    const batch = await fetchRadioBatch(this.opts.makeDeps(store, settings), anchor, new Set(), RADIO_BATCH)
+    await startRadioAction(store, seed, [anchor.id, ...batch])
+    if (batch.length === 0) this.opts.notify('notifications.radio.empty')
+    // Starting a radio from the track already playing keeps it playing.
+    const alreadyPlaying = this.opts.isPlaying() && before?.currentTrackId === anchor.id
+    if (!alreadyPlaying) this.opts.dispatch({ type: types.PLAY_SONG, songId: anchor.id })
+  }
+
+  /** A track began: top up the Radio, or start one by Autoplay at the last track. */
+  onTrackStarted(): Promise<void> {
+    return this.maintain(false)
+  }
+
+  /** Playback stopped with nothing left: extend if possible, then resume. */
+  onIdle(): Promise<void> {
+    return this.maintain(true)
+  }
+
+  private async maintain(resume: boolean): Promise<void> {
+    if (this.busy) {
+      // A batch is already loading; play it as soon as it lands.
+      if (resume) this.resumePending = true
+      return
+    }
+    this.busy = true
+    this.resumePending = resume
+    try {
+      await this.extendIfNeeded()
+    } catch (error) {
+      console.warn('[radio] Could not extend the queue:', error)
+    } finally {
+      this.busy = false
+      this.resumePending = false
+    }
+  }
+
+  private async extendIfNeeded(): Promise<void> {
+    const store = this.opts.getStore()
+    if (!store) return
+    const queue = await readQueue(store)
+    if (!queue || queue.repeat) return
+    const ids = parseIds(queue.trackIds)
+    if (ids.length === 0) return
+    const position = playingPosition(queue, ids)
+    const settings = await this.opts.getSettings()
+
+    let seed: RadioSeed
+    let anchorId: string
+    if (queue.radio) {
+      if (upcomingRadioCount(queue) > RADIO_REFILL_AT) return
+      seed = queue.radio.seed
+      // Drift with the listening: the latest radio track played anchors the next batch.
+      const radioIds = new Set(queue.radio.trackIds)
+      const playedRadio = ids.slice(0, position + 1).filter((id) => radioIds.has(id))
+      anchorId = playedRadio[playedRadio.length - 1] ?? queue.radio.trackIds[0]
+    } else {
+      if (!autoplayEnabled(settings) || position < ids.length - 1) return
+      anchorId = ids[position]
+      const media = this.readMedia(store, anchorId)
+      seed = { kind: 'track', id: anchorId, label: media?.title ?? anchorId }
+    }
+    const anchor = this.readMedia(store, anchorId)
+    if (!anchor) return
+
+    const exclude = new Set([...ids, ...(queue.radio?.trackIds ?? [])])
+    const batch = await fetchRadioBatch(this.opts.makeDeps(store, settings), anchor, exclude, RADIO_BATCH)
+    if (batch.length === 0) {
+      if (this.resumePending) this.opts.notify('notifications.radio.empty')
+      return
+    }
+
+    // The user may have replaced the queue while the batch loaded.
+    const now = await readQueue(store)
+    const stillSameQueue = queue.radio
+      ? now?.radio?.seed.id === seed.id && now.radio.seed.kind === seed.kind
+      : !now?.radio && now !== null && parseIds(now.trackIds).length === ids.length && now.currentTrackId === queue.currentTrackId
+    if (!stillSameQueue) return
+
+    const added = await extendRadioAction(store, seed, batch)
+    if (added && this.resumePending) this.opts.dispatch({ type: types.PLAY_NEXT })
+  }
+
+  private readMedia(store: LiveStore, id: string): MediaRow | null {
+    return rawToMediaRow(store.query(tables.media.select().where('id', '=', id).limit(1))[0])
+  }
+
+  /** The track a seed starts from: the track itself, an artist's most played, an album's first. */
+  private resolveAnchor(store: LiveStore, seed: RadioSeed): MediaRow | null {
+    if (seed.kind === 'track') return this.readMedia(store, seed.id)
+    const sql = seed.kind === 'artist'
+      ? 'SELECT * FROM media WHERE outside = 0 AND artistId = ? ORDER BY playCount DESC, RANDOM() LIMIT 1'
+      : 'SELECT * FROM media WHERE outside = 0 AND albumId = ? ORDER BY discNumber, track, title LIMIT 1'
+    const rows = store.query({ query: sql, bindValues: [seed.id] }) as unknown[]
+    return rawToMediaRow(rows[0])
+  }
+}

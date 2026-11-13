@@ -69,6 +69,7 @@ export const RECEIVE_QUEUE = "RECEIVE_QUEUE";
 export const GET_QUEUE_REJECTED = "GET_QUEUE_REJECTED";
 export const ADD_SONGS_TO_QUEUE = "ADD_SONGS_TO_QUEUE";
 export const PLAY_NEXT = "PLAY_NEXT";
+export const START_RADIO = "START_RADIO"; // { seed: RadioSeed }: replace the queue with a Radio
 export const PLAY_PREV = "PLAY_PREV";
 export const CLEAR_QUEUE = "CLEAR_QUEUE";
 

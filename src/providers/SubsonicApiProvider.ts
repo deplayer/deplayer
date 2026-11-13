@@ -228,6 +228,20 @@ export default class SubsonicApiProvider implements IMusicProvider {
     }
   }
 
+  /**
+   * Songs similar to a track (`getSimilarSongs2`). On Octo this is its radio,
+   * which may include Outside tracks (`isExternal`).
+   */
+  async getSimilarSongs2(id: string, count: number): Promise<NormalizedMedia[]> {
+    const url = new URL(`${this.baseUrl}/rest/getSimilarSongs2.view`);
+    for (const [key, value] of Object.entries({ u: this.user, p: this.password, c: "deplayer", v: "1.16.1", f: "json", id, count: String(count) })) {
+      url.searchParams.set(key, value);
+    }
+    const result = await axios.get(url.toString());
+    const songs = result.data?.["subsonic-response"]?.similarSongs2?.song ?? [];
+    return this.mapSongs(songs);
+  }
+
   async getScanStatus(): Promise<{ scanning: boolean; count: number; lastScan: string }> {
     const result = await axios.get(
       `${this.baseUrl}/rest/getScanStatus.view?u=${this.user}&p=${this.password}&c=deplayer&v=1.16.1&f=json`

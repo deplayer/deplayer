@@ -82,3 +82,29 @@ describe('SubsonicApiProvider.healthcheck', () => {
     expect(typeof res.latencyMs).toBe('number')
   })
 })
+
+describe('SubsonicApiProvider.getSimilarSongs2', () => {
+  beforeEach(() => { vi.restoreAllMocks() })
+
+  it('asks for similar songs to a track and maps them, outside ones flagged', async () => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({
+      data: { 'subsonic-response': { status: 'ok', similarSongs2: { song: [
+        { id: 'o1', title: 'Away', artist: 'B', album: 'C', isExternal: true },
+        { id: 'l1', title: 'Home', artist: 'D', album: 'E', path: 'D/E/home.flac' },
+      ] } } },
+    })
+    const provider = new SubsonicApiProvider({ baseUrl: 'https://octo.example', user: 'u', password: 'p' }, 'subsonic')
+    const songs = await provider.getSimilarSongs2('seed1', 25)
+    const url = new URL(get.mock.calls[0][0] as string)
+    expect(url.pathname).toBe('/rest/getSimilarSongs2.view')
+    expect(url.searchParams.get('id')).toBe('seed1')
+    expect(url.searchParams.get('count')).toBe('25')
+    expect(songs.map((s) => [s.media.title, s.media.outside])).toEqual([['Away', true], ['Home', false]])
+  })
+
+  it('returns an empty list when the server has no similar songs', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { 'subsonic-response': { status: 'ok', similarSongs2: {} } } })
+    const provider = new SubsonicApiProvider({ baseUrl: 'https://octo.example', user: 'u', password: 'p' }, 'subsonic')
+    expect(await provider.getSimilarSongs2('seed1', 25)).toEqual([])
+  })
+})

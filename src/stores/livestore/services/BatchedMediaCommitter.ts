@@ -10,7 +10,7 @@ const logger = createLogger({ namespace: 'BatchedMediaCommitter' })
 /**
  * Convert NormalizedMedia to the shape expected by LiveStore media events
  */
-function toEventPayload(item: NormalizedMedia) {
+export function toEventPayload(item: NormalizedMedia) {
   const { media, artist, album } = item
   return {
     id: media.id,

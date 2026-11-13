@@ -24,6 +24,8 @@ export interface AppSettings {
   language?: { code: string; useSystemLanguage: boolean }
   notifications?: { enabled: boolean; showTrackChanges: boolean; showErrors: boolean }
   sync?: { enabled: boolean; serverUrl: string }
+  /** Autoplay (CONTEXT.md): on unless `enabled` is explicitly false. */
+  autoplay?: { enabled: boolean }
   [key: string]: unknown
 }
 
