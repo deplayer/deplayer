@@ -119,6 +119,7 @@ export const useSongsByArtist = () => {
     queryDb(
       tables.media
         .select('id', 'artistId')
+        .where('outside', '=', false)
         .orderBy('title', 'asc')
     )
   )

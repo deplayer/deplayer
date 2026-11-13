@@ -70,6 +70,7 @@ export const useMediaByArtist = (artistId: string | null | undefined) => {
         ? tables.media
             .select()
             .where('artistId', '=', artistId)
+            .where('outside', '=', false)
             .orderBy('title', 'asc')
         : tables.media.select().where('id', '=', NO_MATCH_ID) // Return empty if no artistId
     )
@@ -95,6 +96,7 @@ export const useMediaByAlbum = (albumId: string | null | undefined) => {
         ? tables.media
             .select()
             .where('albumId', '=', albumId)
+            .where('outside', '=', false)
             .orderBy('track', 'asc') // Order by track number
             .orderBy('title', 'asc')
         : tables.media.select().where('id', '=', NO_MATCH_ID) // Return empty if no albumId
@@ -136,6 +138,7 @@ export const useSearchMedia = (searchTerm: string | undefined | null, limit = 10
       tables.media
         .select()
         .where('title', 'LIKE', `%${term}%`)
+        .where('outside', '=', false)
         .limit(limit)
     )
   }, [hasSearch, term, limit])
@@ -146,6 +149,7 @@ export const useSearchMedia = (searchTerm: string | undefined | null, limit = 10
       tables.media
         .select()
         .where('artistName', 'LIKE', `%${term}%`)
+        .where('outside', '=', false)
         .limit(limit)
     )
   }, [hasSearch, term, limit])
@@ -210,6 +214,7 @@ export const useSearchMediaIds = (searchTerm: string | undefined | null, limit =
       tables.media
         .select('id')
         .where('title', 'LIKE', `%${term}%`)
+        .where('outside', '=', false)
         .limit(limit)
     )
   }, [hasSearch, term, limit])
@@ -222,6 +227,7 @@ export const useSearchMediaIds = (searchTerm: string | undefined | null, limit =
       tables.media
         .select('id')
         .where('artistName', 'LIKE', `%${term}%`)
+        .where('outside', '=', false)
         .limit(limit)
     )
   }, [hasSearch, term, limit])
@@ -286,7 +292,7 @@ export const useMostPlayed = (limit = 20) => {
     queryDb(
       tables.media
         .select()
-        .where({ playCount: { op: '>', value: 0 } })
+        .where({ playCount: { op: '>', value: 0 }, outside: false })
         .orderBy('playCount', 'desc')
         .limit(limit)
     )

@@ -534,8 +534,10 @@ const materializers = State.SQLite.materializers(events, {
     const uniqueArtists = new Map<string, { id: string; name: string }>()
     const uniqueAlbums = new Map<string, { id: string; name: string; artistId: string; thumbnailUrl: string | null; year: number | null }>()
     
-    // First pass: collect unique artists and albums
+    // First pass: collect unique artists and albums. Outside tracks derive
+    // no artist/album/genre rows: those tables back library listings only.
     for (const item of event.media) {
+      if (item.outside) continue
       const artistId = item.artist.id
       const albumId = item.album.id
       if (!uniqueArtists.has(artistId)) {
@@ -622,7 +624,7 @@ const materializers = State.SQLite.materializers(events, {
           })
           .onConflict('id', 'ignore')
       )
-      operations.push(...genreRowsFor(item.id, genresList, now))
+      if (!item.outside) operations.push(...genreRowsFor(item.id, genresList, now))
     }
     
     return operations
@@ -644,7 +646,19 @@ const materializers = State.SQLite.materializers(events, {
       // title/artist/album fields are identical to what is stored; the
       // fields that can actually differ are the ones the id does not cover.
       const genresList = normalizeGenres(item.genres)
+      const outside = item.outside ?? false
+      // A library row (possibly replacing an Outside one) needs its derived
+      // artist/album rows; an Outside row keeps none.
+      const derived = outside ? [] : [
+        tables.artists
+          .insert({ id: item.artist.id, name: item.artist.name, createdAt: now, updatedAt: now })
+          .onConflict('id', 'ignore'),
+        tables.albums
+          .insert({ id: item.album.id, name: item.album.name, artistId: item.album.artistId, thumbnailUrl: null, year: null, createdAt: now, updatedAt: now })
+          .onConflict('id', 'ignore'),
+      ]
       return [
+        ...derived,
         tables.media
           .update({
             title: item.title,
@@ -663,13 +677,13 @@ const materializers = State.SQLite.materializers(events, {
             albumName: item.album.name,
             genresFlat: genresList.join(','),
             providersFlat: item.stream ? Object.keys(item.stream).join(',') : '',
-            outside: item.outside ?? false,
+            outside,
             updatedAt: now,
           })
           .where('id', '=', item.id),
         // Genre membership is derived state: rebuild it for updated rows.
         tables.mediaGenres.delete().where('mediaId', '=', item.id),
-        ...genreRowsFor(item.id, genresList, now),
+        ...(outside ? [] : genreRowsFor(item.id, genresList, now)),
       ]
     })
   },

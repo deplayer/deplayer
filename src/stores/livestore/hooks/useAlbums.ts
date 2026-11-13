@@ -156,6 +156,7 @@ export const useSongsByAlbum = () => {
     queryDb(
       tables.media
         .select('id', 'albumId')
+        .where('outside', '=', false)
         .orderBy('track', 'asc')
     )
   )
@@ -203,6 +204,7 @@ export const useSongsByAlbumForArtist = (artistId: string | null | undefined) =>
         ? tables.media
             .select()
             .where('artistId', '=', artistId)
+            .where('outside', '=', false)
             .orderBy('track', 'asc')
         : tables.media.select().where('id', '=', NO_MATCH_ID)
     )

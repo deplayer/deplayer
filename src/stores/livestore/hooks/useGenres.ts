@@ -83,7 +83,7 @@ const mediaByGenreQuery = (genre: string, limit: number) =>
       SELECT ${MEDIA_ROW_COLUMNS_SQL}
       FROM media m
       INNER JOIN media_genres mg ON mg.mediaId = m.id
-      WHERE mg.genre = ?
+      WHERE mg.genre = ? AND m.outside = 0
       ORDER BY m.id
       LIMIT ?
     `,

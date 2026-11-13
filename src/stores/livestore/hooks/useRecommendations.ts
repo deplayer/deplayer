@@ -30,7 +30,7 @@ export const useRecommendations = (
       .where('id', '=', NO_MATCH_ID)
     return tables.media
       .select('id', 'title', 'artistId', 'artistName', 'genresFlat', 'playCount', 'cover')
-      .where({ artistId: { op: 'NOT IN', value: [artistId] } })
+      .where({ artistId: { op: 'NOT IN', value: [artistId] }, outside: false })
       .orderBy('playCount', 'desc')
       .limit(200)
   }, [artistId])

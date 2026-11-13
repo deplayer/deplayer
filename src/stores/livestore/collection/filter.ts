@@ -19,6 +19,7 @@
  * - OR within a category, AND across categories.
  * - Genres match exactly via the indexed `media_genres` read model.
  * - Providers match exactly by token in the denormalized `providersFlat` CSV.
+ * - Outside tracks are excluded unless the favorites filter is on.
  */
 
 import { queryDb, Schema } from '@livestore/livestore'
@@ -96,6 +97,9 @@ export interface CollectionClauses {
   /** Genre filters require the indexed media_genres join. */
   readonly genreJoin: boolean
 }
+/** Predicate excluding Outside tracks; shared by every collection-style query. */
+export const OUTSIDE_EXCLUDED = 'm.outside = 0'
+
 /** Escape LIKE wildcards so a user term containing %/_/\\ matches literally. */
 const escapeLike = (term: string): string => term.replace(/[\\%_]/g, (ch) => `\\${ch}`)
 
@@ -135,6 +139,10 @@ export const buildCollectionClauses = (
   if (filter.favorites) {
     clauses.push(`m.id IN (${favoriteIds.map(() => '?').join(',')})`)
     bindValues.push(...favoriteIds)
+  } else {
+    // Outside tracks are never part of the collection; the one exception is
+    // a hearted one under the favorites filter (pending acquisition).
+    clauses.push(OUTSIDE_EXCLUDED)
   }
 
   if (filter.providers.length > 0) {

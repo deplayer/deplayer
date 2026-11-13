@@ -9,6 +9,9 @@ import {
   parseIds,
   type Filter,
 } from './filter'
+import { makeTestStore } from '../../../test-utils/liveStore'
+import { mediaEvents } from '../events/media'
+import { favoriteEvents } from '../events/favorites'
 
 const filter = (overrides: Partial<Filter> = {}): Filter => ({ ...EMPTY_FILTER, ...overrides })
 
@@ -47,16 +50,16 @@ describe('parseIds', () => {
 })
 
 describe('buildCollectionClauses', () => {
-  it('emits no WHERE for an empty filter without search', () => {
+  it('emits only the Outside exclusion for an empty filter without search', () => {
     const c = buildCollectionClauses(filter(), '', [])
-    expect(c.where).toBe('')
+    expect(c.where).toBe('m.outside = 0')
     expect(c.genreJoin).toBe(false)
     expect(c.bindValues).toEqual([])
   })
 
   it('ORs within a category via IN lists', () => {
     const c = buildCollectionClauses(filter({ genres: ['Rock', 'Jazz'] }), '', [])
-    expect(c.where).toBe('mg.genre IN (?,?)')
+    expect(c.where).toBe('mg.genre IN (?,?) AND m.outside = 0')
     expect(c.genreJoin).toBe(true)
     expect(c.bindValues).toEqual(['Rock', 'Jazz'])
   })
@@ -95,8 +98,8 @@ describe('buildCollectionClauses', () => {
     expect(c.bindValues).toEqual([',sub,', ',jam,'])
   })
   it('ignores search terms shorter than 3 characters', () => {
-    expect(buildCollectionClauses(filter(), 'ab', []).where).toBe('')
-    expect(buildCollectionClauses(filter(), '  ', []).where).toBe('')
+    expect(buildCollectionClauses(filter(), 'ab', []).where).toBe('m.outside = 0')
+    expect(buildCollectionClauses(filter(), '  ', []).where).toBe('m.outside = 0')
   })
 
   it('searches title, artist and album with a substring pattern', () => {
@@ -134,7 +137,6 @@ describe('collection query builders', () => {
   it('count: aggregates without the genre join when unfiltered', () => {
     const q = collectionCountQuery(buildCollectionClauses(filter(), '', [])) as QueryLike
     expect(q.label).toContain('SELECT COUNT(m.id) AS count FROM media m')
-    expect(q.label).not.toContain('WHERE')
     expect(q.label).not.toContain('media_genres')
   })
 
@@ -156,9 +158,45 @@ describe('collection query builders', () => {
     const window = (collectionWindowQuery(c, 250) as QueryLike).label
     const count = (collectionCountQuery(c) as QueryLike).label
     const allIds = (collectionAllIdsQuery(c) as QueryLike).label
-    const where = 'm.artistId IN (?) AND (m.title LIKE ?'
+    const where = 'm.artistId IN (?) AND m.outside = 0 AND (m.title LIKE ?'
     expect(window).toContain(where)
     expect(count).toContain(where)
     expect(allIds).toContain(where)
+  })
+})
+
+describe('collection queries over Outside tracks (real store)', () => {
+  const item = (id: string, outside: boolean) => ({
+    id,
+    title: id,
+    artist: { id: 'a1', name: 'Artist' },
+    album: { id: 'al1', name: 'Album', artistId: 'a1' },
+    type: 'audio',
+    stream: {},
+    genres: [],
+    outside,
+  })
+
+  const seed = async () => {
+    const store = await makeTestStore()
+    store.commit(mediaEvents.mediaBulkAdded({ media: [item('lib', false), item('away', true), item('kept', true)] }))
+    store.commit(favoriteEvents.mediaFavorited({ id: 'f1', mediaId: 'kept' }))
+    return store
+  }
+
+  it('unfiltered window, count and all-ids exclude Outside tracks', async () => {
+    const store = await seed()
+    const c = buildCollectionClauses(filter(), '', ['kept'])
+    expect(store.query(collectionAllIdsQuery(c)).map((r) => r.id)).toEqual(['lib'])
+    expect(store.query(collectionCountQuery(c))[0].count).toBe(1)
+    expect(store.query(collectionWindowQuery(c, 10)).map((r) => r.id)).toEqual(['lib'])
+    await store.shutdownPromise()
+  })
+
+  it('favorites filter includes a hearted Outside track', async () => {
+    const store = await seed()
+    const c = buildCollectionClauses(filter({ favorites: true }), '', ['kept'])
+    expect(store.query(collectionAllIdsQuery(c)).map((r) => r.id)).toEqual(['kept'])
+    await store.shutdownPromise()
   })
 })

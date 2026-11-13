@@ -21,7 +21,7 @@ const availableGenresQuery = queryDb(
 
 const availableProvidersQuery = queryDb(
   {
-    query: `SELECT DISTINCT providersFlat AS value FROM media WHERE providersFlat <> '' ORDER BY value ASC`,
+    query: `SELECT DISTINCT providersFlat AS value FROM media WHERE providersFlat <> '' AND outside = 0 ORDER BY value ASC`,
     schema: ValueRowSchema,
   },
   { label: 'collection.availableProviders' },
@@ -29,7 +29,7 @@ const availableProvidersQuery = queryDb(
 
 const availableTypesQuery = queryDb(
   {
-    query: `SELECT DISTINCT TRIM(type) AS value FROM media WHERE LENGTH(TRIM(type)) > 0 ORDER BY value ASC`,
+    query: `SELECT DISTINCT TRIM(type) AS value FROM media WHERE LENGTH(TRIM(type)) > 0 AND outside = 0 ORDER BY value ASC`,
     schema: ValueRowSchema,
   },
   { label: 'collection.availableTypes' },
@@ -93,7 +93,7 @@ export const useAvailableTypes = (): string[] => {
 
 export const useMediaCount = (): number => {
   const store = useAppStore()
-  return store.useQuery(queryDb(tables.media.count()))
+  return store.useQuery(queryDb(tables.media.count().where('outside', '=', false)))
 }
 
 export const useArtistsCount = (): number => {
