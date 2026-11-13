@@ -36,7 +36,6 @@ export function toEventPayload(item: NormalizedMedia) {
     externalId: media.externalId ?? undefined,
     shareUrl: media.shareUrl ?? undefined,
     filePath: media.filePath ?? undefined,
-    outside: media.outside || undefined,
   }
 }
 
@@ -223,9 +222,12 @@ class BatchedMediaCommitter {
 
       // New rows and drifted rows take different events but the same
       // chunked-commit pipeline.
-      const batches: Array<{ label: 'add' | 'update'; items: readonly NormalizedMedia[] }> = []
-      if (newItems.length > 0) batches.push({ label: 'add', items: newItems })
-      if (changedItems.length > 0) batches.push({ label: 'update', items: changedItems })
+      const batches: Array<{ label: 'add' | 'update' | 'outside'; items: readonly NormalizedMedia[] }> = []
+      const library = (items: readonly NormalizedMedia[]) => items.filter((item) => !item.media.outside)
+      const outside = [...newItems, ...changedItems].filter((item) => item.media.outside)
+      if (library(newItems).length > 0) batches.push({ label: 'add', items: library(newItems) })
+      if (library(changedItems).length > 0) batches.push({ label: 'update', items: library(changedItems) })
+      if (outside.length > 0) batches.push({ label: 'outside', items: outside })
 
       if (batches.length === 0) {
         profiler.mark('flush-end (nothing to commit)')
@@ -248,7 +250,9 @@ class BatchedMediaCommitter {
               { skipRefresh: true },
               batch.label === 'add'
                 ? mediaEvents.mediaBulkAdded({ media: normalizedChunk })
-                : mediaEvents.mediaBulkUpdated({ media: normalizedChunk }),
+                : batch.label === 'update'
+                  ? mediaEvents.mediaBulkUpdated({ media: normalizedChunk })
+                  : mediaEvents.outsideMediaStored({ media: normalizedChunk }),
             )
             profiler.end(`chunk-${chunkIndex}-commit`)
 

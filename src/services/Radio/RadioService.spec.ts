@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { fetchRadioBatch, localRadioCandidates, commitRadioMedia, type RadioDeps } from './RadioService'
-import { makeTestStore, type TestLiveStore } from '../../test-utils/liveStore'
-import { mediaEvents } from '../../stores/livestore/events/media'
+import { makeTestStore, type TestLiveStore, storeMedia } from '../../test-utils/liveStore'
 import { tables } from '../../stores/livestore/schema'
 import { normalizeMedia } from '../../utils/normalizeMedia'
 import { createTestMedia } from '../../test-utils/factories'
@@ -62,14 +61,14 @@ describe('library radio candidates', () => {
 
   const seeded = async () => {
     store = await makeTestStore()
-    store.commit(mediaEvents.mediaBulkAdded({ media: [
+    storeMedia(store, [
       add('anchor', 'A', ['Rock']),
       add('b1', 'B', ['Rock']),
       add('a2', 'A', ['Rock']),
       add('c1', 'C', ['Jazz']),
       add('o1', 'O', ['Rock'], true),
       add('used', 'D', ['Rock']),
-    ] }))
+    ])
     return createTestMedia({ id: 'anchor', artistId: 'A', artistName: 'A', genres: ['Rock'] })
   }
 

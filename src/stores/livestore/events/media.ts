@@ -41,10 +41,22 @@ const mediaSyncItemSchema = Schema.Struct({
   externalId: Schema.optional(Schema.String),
   shareUrl: Schema.optional(Schema.String),
   filePath: Schema.optional(Schema.String),
-  outside: Schema.optional(Schema.Boolean),
 })
 
 export const mediaEvents = {
+  /**
+   * Outside tracks (CONTEXT.md) stored so the queue can hold them. Inserts
+   * new rows flagged outside and refreshes rows that are still outside; never
+   * touches a library row. A separate event keeps the v1 sync events' shape
+   * (and their persisted schema hashes) unchanged.
+   */
+  outsideMediaStored: Events.synced({
+    name: 'v1.OutsideMediaStored',
+    schema: Schema.Struct({
+      media: Schema.Array(mediaSyncItemSchema),
+    }),
+  }),
+
   /**
    * An Outside track's library copy arrived: queue places, Radio marks and
    * the heart move to the library track, and the Outside row is removed.

@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { makeTestStore, type TestLiveStore } from '../../test-utils/liveStore'
-import { mediaEvents } from '../../stores/livestore/events/media'
+import { makeTestStore, type TestLiveStore, storeMedia } from '../../test-utils/liveStore'
 import { favoriteEvents } from '../../stores/livestore/events/favorites'
 import { tables } from '../../stores/livestore/schema'
 import { readQueue, startRadioAction } from '../../stores/livestore/queue'
@@ -24,10 +23,10 @@ describe('supersedeOutsideTracks', () => {
 
   it('replaces an acquired Outside track with its library copy everywhere', async () => {
     store = await makeTestStore()
-    store.commit(mediaEvents.mediaBulkAdded({ media: [track('seed', 'Seed', 'Lib', false), track('away', 'Take Care (feat. Rihanna)', 'Drake', true)] }))
+    storeMedia(store, [track('seed', 'Seed', 'Lib', false), track('away', 'Take Care (feat. Rihanna)', 'Drake', true)])
     await startRadioAction(store, { kind: 'track', id: 'seed', label: 'Seed' }, ['seed', 'away'])
     store.commit(favoriteEvents.mediaFavorited({ id: 'f1', mediaId: 'away' }))
-    store.commit(mediaEvents.mediaBulkAdded({ media: [track('owned', 'Take Care', 'drake', false)] }))
+    storeMedia(store, [track('owned', 'Take Care', 'drake', false)])
 
     expect(supersedeOutsideTracks(store)).toBe(1)
 
@@ -40,11 +39,11 @@ describe('supersedeOutsideTracks', () => {
 
   it('leaves an Outside track alone when several library tracks could be its copy', async () => {
     store = await makeTestStore()
-    store.commit(mediaEvents.mediaBulkAdded({ media: [
+    storeMedia(store, [
       track('away', 'Intro', 'Band', true),
       track('lp1', 'Intro', 'Band', false),
       track('lp2', 'Intro', 'Band', false),
-    ] }))
+    ])
     expect(supersedeOutsideTracks(store)).toBe(0)
     expect(store.query(tables.media.select('id').where('id', '=', 'away'))).toEqual(['away'])
   })
@@ -53,12 +52,12 @@ describe('supersedeOutsideTracks', () => {
 describe('pruneOutsideTracks', () => {
   it('drops Outside tracks neither queued nor hearted', async () => {
     const store = await makeTestStore()
-    store.commit(mediaEvents.mediaBulkAdded({ media: [
+    storeMedia(store, [
       track('seed', 'Seed', 'Lib', false),
       track('queued', 'Q', 'X', true),
       track('hearted', 'H', 'Y', true),
       track('stale', 'S', 'Z', true),
-    ] }))
+    ])
     await startRadioAction(store, { kind: 'track', id: 'seed', label: 'Seed' }, ['seed', 'queued'])
     store.commit(favoriteEvents.mediaFavorited({ id: 'f1', mediaId: 'hearted' }))
 
@@ -69,9 +68,9 @@ describe('pruneOutsideTracks', () => {
 
   it('does not supersede the track that is playing right now', async () => {
     const store = await makeTestStore()
-    store.commit(mediaEvents.mediaBulkAdded({ media: [track('away', 'Song', 'Band', true)] }))
+    storeMedia(store, [track('away', 'Song', 'Band', true)])
     await startRadioAction(store, { kind: 'track', id: 'away', label: 'Song' }, ['away'])
-    store.commit(mediaEvents.mediaBulkAdded({ media: [track('owned', 'Song', 'Band', false)] }))
+    storeMedia(store, [track('owned', 'Song', 'Band', false)])
     expect(supersedeOutsideTracks(store)).toBe(0)
     expect((await readQueue(store))?.trackIds).toEqual(['away'])
     await store.shutdownPromise()

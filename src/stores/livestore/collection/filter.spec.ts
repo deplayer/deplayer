@@ -9,8 +9,7 @@ import {
   parseIds,
   type Filter,
 } from './filter'
-import { makeTestStore } from '../../../test-utils/liveStore'
-import { mediaEvents } from '../events/media'
+import { makeTestStore, storeMedia } from '../../../test-utils/liveStore'
 import { favoriteEvents } from '../events/favorites'
 
 const filter = (overrides: Partial<Filter> = {}): Filter => ({ ...EMPTY_FILTER, ...overrides })
@@ -179,7 +178,7 @@ describe('collection queries over Outside tracks (real store)', () => {
 
   const seed = async () => {
     const store = await makeTestStore()
-    store.commit(mediaEvents.mediaBulkAdded({ media: [item('lib', false), item('away', true), item('kept', true)] }))
+    storeMedia(store, [item('lib', false), item('away', true), item('kept', true)])
     store.commit(favoriteEvents.mediaFavorited({ id: 'f1', mediaId: 'kept' }))
     return store
   }

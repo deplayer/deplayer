@@ -138,9 +138,12 @@ export async function commitRadioMedia(store: LiveStore, items: readonly Normali
     bindValues: items.map((item) => item.media.id),
   }) as ExistingMediaRow[]
   const { newItems, changedItems } = partitionSyncBatch(items, new Map(rows.map((row) => [row.id, row])))
+  const library = (list: readonly NormalizedMedia[]) => list.filter((item) => !item.media.outside)
+  const outside = [...newItems, ...changedItems].filter((item) => item.media.outside)
   const events = [
-    ...(newItems.length > 0 ? [mediaEvents.mediaBulkAdded({ media: newItems.map(toEventPayload) })] : []),
-    ...(changedItems.length > 0 ? [mediaEvents.mediaBulkUpdated({ media: changedItems.map(toEventPayload) })] : []),
+    ...(library(newItems).length > 0 ? [mediaEvents.mediaBulkAdded({ media: library(newItems).map(toEventPayload) })] : []),
+    ...(library(changedItems).length > 0 ? [mediaEvents.mediaBulkUpdated({ media: library(changedItems).map(toEventPayload) })] : []),
+    ...(outside.length > 0 ? [mediaEvents.outsideMediaStored({ media: outside.map(toEventPayload) })] : []),
   ]
   if (events.length > 0) store.commit(...events)
 }

@@ -5,12 +5,10 @@ const toastError = vi.fn()
 vi.mock('react-toastify', () => ({ toast: { error: (...args: unknown[]) => toastError(...args) } }))
 
 import { mirrorHeart } from './hearts'
-import { makeTestStore, type TestLiveStore } from '../../test-utils/liveStore'
-import { mediaEvents } from '../../stores/livestore/events/media'
+import { makeTestStore, type TestLiveStore, storeMedia } from '../../test-utils/liveStore'
 
 const addTrack = (store: TestLiveStore, id: string, outside: boolean) =>
-  store.commit(mediaEvents.mediaBulkAdded({
-    media: [{
+  storeMedia(store, [{
       id,
       title: id,
       artist: { id: 'a', name: 'A' },
@@ -19,8 +17,7 @@ const addTrack = (store: TestLiveStore, id: string, outside: boolean) =>
       genres: [],
       outside,
       stream: { subsonic: { service: 'subsonic', uris: [{ uri: `https://octo.example/rest/stream.view?u=u&p=p&id=${id}` }] } },
-    }],
-  }))
+  }])
 
 describe('mirrorHeart', () => {
   let store: TestLiveStore
