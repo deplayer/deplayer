@@ -36,6 +36,7 @@ function toEventPayload(item: NormalizedMedia) {
     externalId: media.externalId ?? undefined,
     shareUrl: media.shareUrl ?? undefined,
     filePath: media.filePath ?? undefined,
+    outside: media.outside || undefined,
   }
 }
 
@@ -204,7 +205,7 @@ class BatchedMediaCommitter {
         // matched nothing until this was an array. See
         // livestore-bind-contract.spec.ts.
         const result = await this.store!.query({
-          query: `SELECT id, type, duration, discNumber, genresFlat, providersFlat, externalId, shareUrl, filePath FROM media WHERE id IN (${placeholders})`,
+          query: `SELECT id, type, duration, discNumber, genresFlat, providersFlat, externalId, shareUrl, filePath, outside FROM media WHERE id IN (${placeholders})`,
           bindValues: slice.map(item => item.media.id),
         })
         // Raw store.query returns an array of row objects ({ id, ... }), not

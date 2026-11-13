@@ -43,6 +43,7 @@ const MEDIA_ROW_COLUMNS = [
   'type',
   'genresFlat',
   'providersFlat',
+  'outside',
 ] as const
 
 /** The projection above, qualified for a query aliasing `media` as `m`. */

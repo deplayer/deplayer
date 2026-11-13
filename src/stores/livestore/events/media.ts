@@ -41,6 +41,7 @@ const mediaSyncItemSchema = Schema.Struct({
   externalId: Schema.optional(Schema.String),
   shareUrl: Schema.optional(Schema.String),
   filePath: Schema.optional(Schema.String),
+  outside: Schema.optional(Schema.Boolean),
 })
 
 export const mediaEvents = {

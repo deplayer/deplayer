@@ -72,6 +72,7 @@ const createTestSong = (): MediaRow => {
     filePath: null,
     genresFlat: 'Rock,Progressive Rock',
     providersFlat: 'subsonic',
+    outside: false,
   }
 }
 

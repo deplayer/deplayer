@@ -1,6 +1,11 @@
 // ============================================================================
 // SCHEMA VERSION HISTORY
 // ============================================================================
+// v0.9  (2026-11-13) Radio and Outside tracks. media.outside flags tracks a
+//         Provider offers but the library does not hold (Octo); sync items
+//         carry an optional `outside`, absent in older events (= library).
+//         The queue head row gains a nullable `radio` JSON cell (seed +
+//         radio track ids), cleared by every queue replacement.
 // v0.8  (2026-11-10) Incremental queue events. Edits to an existing queue
 //         commit QueueTracksInserted / QueueTrackRemoved (only the changed
 //         track ids; rows after the edit shift `position` in SQL) and
@@ -155,6 +160,8 @@ export const tables = {
       albumName: State.SQLite.text({ default: '' }),
       genresFlat: State.SQLite.text({ default: '' }), // Comma-separated genres
       providersFlat: State.SQLite.text({ default: '' }), // Comma-separated providers
+      // Outside track (CONTEXT.md): offered by a Provider, not in the library.
+      outside: State.SQLite.boolean({ default: false }),
       createdAt: State.SQLite.integer({}),
       updatedAt: State.SQLite.integer({}),
     },
@@ -513,7 +520,7 @@ const materializers = State.SQLite.materializers(events, {
       .insert({ id: rowId, mediaId: id, playedAt: now })
   },
 
-  'v1.MediaBulkAdded': ((event: { readonly media: readonly { readonly id: string; readonly title: string; readonly artist: { readonly id: string; readonly name: string }; readonly album: { readonly id: string; readonly name: string; readonly artistId: string; readonly thumbnailUrl?: string; readonly year?: number }; readonly type: string; readonly duration?: number; readonly track?: number; readonly discNumber?: number; readonly stream: unknown; readonly cover?: unknown; readonly genres: readonly string[]; readonly externalId?: string; readonly shareUrl?: string; readonly filePath?: string }[] }) => {
+  'v1.MediaBulkAdded': ((event: { readonly media: readonly { readonly id: string; readonly title: string; readonly artist: { readonly id: string; readonly name: string }; readonly album: { readonly id: string; readonly name: string; readonly artistId: string; readonly thumbnailUrl?: string; readonly year?: number }; readonly type: string; readonly duration?: number; readonly track?: number; readonly discNumber?: number; readonly stream: unknown; readonly cover?: unknown; readonly genres: readonly string[]; readonly externalId?: string; readonly shareUrl?: string; readonly filePath?: string; readonly outside?: boolean }[] }) => {
     const now = Date.now()
     const operations: unknown[] = []
     
@@ -609,6 +616,7 @@ const materializers = State.SQLite.materializers(events, {
             albumName: item.album.name,
             genresFlat,
             providersFlat,
+            outside: item.outside ?? false,
             createdAt: now,
             updatedAt: now,
           })
@@ -629,9 +637,9 @@ const materializers = State.SQLite.materializers(events, {
     ])
   },
 
-  'v1.MediaBulkUpdated': (event: { readonly media: readonly { readonly id: string; readonly title: string; readonly artist: { readonly id: string; readonly name: string }; readonly album: { readonly id: string; readonly name: string; readonly artistId: string }; readonly type: string; readonly duration?: number; readonly track?: number; readonly discNumber?: number; readonly stream: unknown; readonly cover?: unknown; readonly genres: readonly string[]; readonly externalId?: string; readonly shareUrl?: string; readonly filePath?: string }[] }) => {
+  'v1.MediaBulkUpdated': (event: { readonly media: readonly { readonly id: string; readonly title: string; readonly artist: { readonly id: string; readonly name: string }; readonly album: { readonly id: string; readonly name: string; readonly artistId: string }; readonly type: string; readonly duration?: number; readonly track?: number; readonly discNumber?: number; readonly stream: unknown; readonly cover?: unknown; readonly genres: readonly string[]; readonly externalId?: string; readonly shareUrl?: string; readonly filePath?: string; readonly outside?: boolean }[] }) => {
     const now = Date.now()
-    return event.media.flatMap((item: { readonly id: string; readonly title: string; readonly artist: { readonly id: string; readonly name: string }; readonly album: { readonly id: string; readonly name: string; readonly artistId: string }; readonly type: string; readonly duration?: number; readonly track?: number; readonly discNumber?: number; readonly stream: unknown; readonly cover?: unknown; readonly genres: readonly string[]; readonly externalId?: string; readonly shareUrl?: string; readonly filePath?: string }) => {
+    return event.media.flatMap((item: { readonly id: string; readonly title: string; readonly artist: { readonly id: string; readonly name: string }; readonly album: { readonly id: string; readonly name: string; readonly artistId: string }; readonly type: string; readonly duration?: number; readonly track?: number; readonly discNumber?: number; readonly stream: unknown; readonly cover?: unknown; readonly genres: readonly string[]; readonly externalId?: string; readonly shareUrl?: string; readonly filePath?: string; readonly outside?: boolean }) => {
       // Full-field sync of an existing row. The id is content-derived, so
       // title/artist/album fields are identical to what is stored; the
       // fields that can actually differ are the ones the id does not cover.
@@ -655,6 +663,7 @@ const materializers = State.SQLite.materializers(events, {
             albumName: item.album.name,
             genresFlat: genresList.join(','),
             providersFlat: item.stream ? Object.keys(item.stream).join(',') : '',
+            outside: item.outside ?? false,
             updatedAt: now,
           })
           .where('id', '=', item.id),

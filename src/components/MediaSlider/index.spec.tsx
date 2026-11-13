@@ -28,6 +28,7 @@ describe('MediaSlider', () => {
     filePath: null,
     genresFlat: '',
     providersFlat: '',
+    outside: false,
   }
 
   const defaultProps = {

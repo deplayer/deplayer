@@ -34,6 +34,7 @@ const mockSong: MediaRow = {
   filePath: null,
   genresFlat: '',
   providersFlat: '',
+  outside: false,
 }
 
 describe('Cover', () => {

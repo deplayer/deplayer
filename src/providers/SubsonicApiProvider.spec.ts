@@ -35,6 +35,19 @@ describe('SubsonicApiProvider', () => {
   })
 })
 
+describe('SubsonicApiProvider.mapSongs outside tracks', () => {
+  const provider = new SubsonicApiProvider({ baseUrl: 'https://octo.example', user: 'u', password: 'p' }, 'subsonic')
+
+  it('maps isExternal songs to outside media', () => {
+    const [outside, library] = provider.mapSongs([
+      { id: 'abc', title: 'Away', artist: 'A', album: 'B', isExternal: true },
+      { id: 'lib', title: 'Home', artist: 'A', album: 'B', path: 'A/B/home.flac' },
+    ])
+    expect(outside.media.outside).toBe(true)
+    expect(library.media.outside).toBe(false)
+  })
+})
+
 describe('SubsonicApiProvider.healthcheck', () => {
   beforeEach(() => { vi.restoreAllMocks() })
 

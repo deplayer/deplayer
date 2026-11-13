@@ -55,6 +55,7 @@ const setup = (overrideProps = {}) => {
     filePath: null,
     genresFlat: '',
     providersFlat: '',
+    outside: false,
   }
 
   const props: Props = {

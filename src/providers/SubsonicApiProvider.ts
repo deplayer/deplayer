@@ -25,6 +25,8 @@ type SubsonicSong = {
   duration?: number;
   track?: number;
   discNumber?: number;
+  /** Octo: song offered by the server but not in the library. */
+  isExternal?: boolean;
 };
 
 type SubsonicPingResponse = {
@@ -95,6 +97,7 @@ export default class SubsonicApiProvider implements IMusicProvider {
         discNumber: song.discNumber,
         filePath: song.path,
         type: "audio",
+        outside: song.isExternal === true,
         stream: {
           subsonic: {
             service: this.providerKey,

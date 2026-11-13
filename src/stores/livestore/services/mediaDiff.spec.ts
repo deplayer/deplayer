@@ -107,3 +107,25 @@ describe('partitionSyncBatch', () => {
     expect(partition([item], [matchingRow()]).changedItems).toHaveLength(0)
   })
 })
+
+describe('partitionSyncBatch — outside tracks', () => {
+  it('drops an outside item whose id is already a library row', () => {
+    const { newItems, changedItems } = partition(
+      [makeItem({ outside: true, filePath: null, duration: 1 })],
+      [matchingRow({ outside: false })],
+    )
+    expect(newItems).toHaveLength(0)
+    expect(changedItems).toHaveLength(0)
+  })
+
+  it('marks a library item over an outside row as changed', () => {
+    const { changedItems } = partition([makeItem({ outside: false })], [matchingRow({ outside: true })])
+    expect(changedItems).toHaveLength(1)
+  })
+
+  it('treats an outside item over an outside row like any other row', () => {
+    const { newItems, changedItems } = partition([makeItem({ outside: true })], [matchingRow({ outside: true })])
+    expect(newItems).toHaveLength(0)
+    expect(changedItems).toHaveLength(0)
+  })
+})

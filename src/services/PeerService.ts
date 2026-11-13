@@ -51,6 +51,8 @@ function peerDataToNormalized(media: PeerMediaData): NormalizedMedia {
     media: {
       id: media.id || 'unknown',
       title: media.title,
+      // Peer-shared tracks are the peer's library tracks.
+      outside: false,
       artistId: media.artistId || media.artist?.id || 'unknown',
       albumId: media.albumId || media.album?.id || 'unknown',
       artistName: media.artistName || media.artist?.name || 'Unknown Artist',

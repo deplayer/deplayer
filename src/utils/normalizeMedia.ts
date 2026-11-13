@@ -24,6 +24,7 @@ export type RawMediaInput = {
   filePath?: string | null
   forcedId?: string | null
   year?: number | null
+  outside?: boolean
 }
 
 export type NormalizedMedia = {
@@ -78,7 +79,8 @@ export function normalizeMedia(raw: RawMediaInput): NormalizedMedia {
     shareUrl: raw.shareUrl ?? null,
     filePath: raw.filePath ?? null,
     genresFlat: normalizeGenres(genres).join(','),
-    providersFlat: Object.keys(stream).join(',')
+    providersFlat: Object.keys(stream).join(','),
+    outside: raw.outside === true
   }
 
   return {

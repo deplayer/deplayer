@@ -28,6 +28,8 @@ export type MediaRow = {
   filePath: string | null
   genresFlat: string
   providersFlat: string
+  /** Outside track: offered by a Provider, not held in the library. */
+  outside: boolean
 }
 
 export type ArtistRow = {

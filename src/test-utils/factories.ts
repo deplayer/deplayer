@@ -42,6 +42,7 @@ export const createTestMedia = (overrides: MediaOverrides = {}): MediaRow => {
   return {
     id: "test-media-id",
     title: "Test Song",
+    outside: false,
     artistId: "test-artist-id",
     albumId: "test-album-id",
     artistName: "Test Artist",

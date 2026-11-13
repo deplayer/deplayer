@@ -72,6 +72,7 @@ describe('ContextualMenu', () => {
       filePath: null,
       genresFlat: 'test',
       providersFlat: 'url',
+      outside: false,
     }
 
     mockSong2 = {
@@ -94,6 +95,7 @@ describe('ContextualMenu', () => {
       filePath: null,
       genresFlat: 'test',
       providersFlat: 'url',
+      outside: false,
     }
 
     mockStore = createStore((state: { queue: QueueState } = {

@@ -32,5 +32,7 @@ export function rawToMediaRow(raw: unknown): MediaRow | null {
     stream: parseJson(r.stream, {}),
     cover: parseJson(r.cover, null) as MediaRow['cover'],
     genres: parseGenresCsv(r.genresFlat),
+    // SQLite booleans arrive as 0/1 on raw-SQL paths.
+    outside: r.outside === true || r.outside === 1,
   } as MediaRow
 }

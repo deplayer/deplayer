@@ -13,7 +13,9 @@
  * forcedId), so title/artist/album/track can never differ for a stable id; a
  * rename produces a NEW id and flows through the add path. The comparison set
  * below is therefore exactly the updatable surface: type, duration,
- * discNumber, genres, stream membership, externalId, shareUrl, filePath.
+ * discNumber, genres, stream membership, externalId, shareUrl, filePath, and
+ * the outside flag. An outside item never updates a library row; a library
+ * item over an outside row is a change (it clears the flag).
  *
  * Deliberately NOT compared: the stream/cover JSON blobs. Their serialized
  * shapes are format-sensitive (key order) and their URLs rotate without
@@ -34,6 +36,8 @@ export interface ExistingMediaRow {
   readonly externalId: string | null
   readonly shareUrl: string | null
   readonly filePath: string | null
+  /** SQLite boolean (0/1) or boolean, depending on the read path. */
+  readonly outside?: boolean | number | null
 }
 
 export interface SyncBatchPartition {
@@ -53,6 +57,7 @@ const itemDiffers = (item: NormalizedMedia, row: ExistingMediaRow): boolean => {
   if ((media.externalId ?? null) !== row.externalId) return true
   if ((media.shareUrl ?? null) !== row.shareUrl) return true
   if ((media.filePath ?? null) !== row.filePath) return true
+  if (Boolean(media.outside) !== Boolean(row.outside)) return true
   return false
 }
 
@@ -69,6 +74,9 @@ export function partitionSyncBatch(
   for (const item of items) {
     const row = existing.get(item.media.id)
     if (row === undefined) newItems.push(item)
+    // An Outside track never overwrites a library row with the same id: the
+    // library copy wins (CONTEXT.md, Outside track).
+    else if (item.media.outside && !row.outside) continue
     else if (itemDiffers(item, row)) changedItems.push(item)
   }
   return { newItems, changedItems }

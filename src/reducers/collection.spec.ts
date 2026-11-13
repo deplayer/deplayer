@@ -6,6 +6,7 @@ import reducer, { defaultState } from "./collection";
 const createTestMediaRow = (overrides: Partial<MediaRow> = {}): MediaRow => ({
   id: "test-id",
   title: "Test Song",
+  outside: false,
   artistId: "test-artist",
   albumId: "test-album",
   artistName: "Test Artist",
