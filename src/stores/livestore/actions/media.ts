@@ -122,14 +122,10 @@ export async function removeMediaBulkAction(
 }
 
 /**
- * Clear entire collection - removes all media
- * Note: This requires querying all media IDs first
+ * Clear entire collection: media, genres, artists and albums.
  */
-export async function clearCollectionAction(): Promise<void> {
-  // We'll need to get all media IDs and remove them
-  // This assumes you have access to the store's query capabilities
-  // For now, this is a placeholder that would need the actual implementation
-  throw new Error('clearCollectionAction not yet implemented - use removeMediaBulkAction instead')
+export async function clearCollectionAction(store: LiveStore): Promise<void> {
+  await store.commit(mediaEvents.collectionCleared({}))
 }
 
 /**

@@ -21,6 +21,7 @@ vi.mock("../../stores/livestore/accessor", () => ({
 
 // Mock LiveStore actions so `call` effects resolve without error
 vi.mock("../../stores/livestore/actions/media", () => ({
+  clearCollectionAction: vi.fn(),
   addMediaBulkAction: vi.fn(),
   removeMediaAction: vi.fn(),
   trackMediaPlayedAction: vi.fn(),

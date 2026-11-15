@@ -170,4 +170,13 @@ export const mediaEvents = {
       id: Schema.String,
     }),
   }),
+
+  /**
+   * Wipes the whole library (media, genres, artists, albums). Providers,
+   * settings and the queue are untouched.
+   */
+  collectionCleared: Events.synced({
+    name: 'v1.CollectionCleared',
+    schema: Schema.Struct({}),
+  }),
 }

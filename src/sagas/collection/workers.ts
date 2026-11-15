@@ -2,7 +2,7 @@
 import { type Effect, put, call } from "redux-saga/effects";
 
 import { getLiveStoreInstance } from "../../stores/livestore/accessor";
-import { addMediaBulkAction, removeMediaAction, trackMediaPlayedAction } from "../../stores/livestore/actions/media";
+import { addMediaBulkAction, clearCollectionAction, removeMediaAction, trackMediaPlayedAction } from "../../stores/livestore/actions/media";
 import logger from "../../utils/logger";
 import * as types from "../../constants/ActionTypes";
 
@@ -61,9 +61,11 @@ export function* removeFromDbWorker(action: { type: string; data: string[] }): G
 
 export function* deleteCollectionWorker(): Generator<Effect, void, unknown> {
   try {
-    // Note: This worker is kept for backward compatibility but is not implemented
-    // Collection deletion should be handled via LiveStore hooks/actions in components
-    logger.warn("deleteCollectionWorker is deprecated - use LiveStore actions instead");
+    const liveStore = getLiveStoreInstance();
+    if (!liveStore) {
+      throw new Error("LiveStore not available");
+    }
+    yield call(clearCollectionAction, liveStore);
     yield put({ type: types.REMOVE_FROM_COLLECTION_FULFILLED });
     yield put({ type: types.CLEAR_COLLECTION });
     yield put({ type: types.CLEAR_QUEUE });
