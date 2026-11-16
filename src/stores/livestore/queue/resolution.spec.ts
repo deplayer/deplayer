@@ -165,6 +165,17 @@ describe('permutation blob', () => {
   it('decodes a plain number array (JSON round-trip)', () => {
     expect(Array.from(decodePermutation([2, 1, 0])!)).toEqual([2, 1, 0])
   })
+
+  it('decodes an ArrayBuffer', () => {
+    // The SQLite layer can hand back a bare ArrayBuffer rather than a view.
+    const buffer = encodePermutation([2, 1, 0]).slice().buffer
+    expect(Array.from(decodePermutation(buffer)!)).toEqual([2, 1, 0])
+  })
+
+  it('returns null for an empty or misaligned ArrayBuffer', () => {
+    expect(decodePermutation(new ArrayBuffer(0))).toBeNull()
+    expect(decodePermutation(new Uint8Array([9, 9, 9]).slice().buffer)).toBeNull()
+  })
 })
 
 describe('permutationOf', () => {
