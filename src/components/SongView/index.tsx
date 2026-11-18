@@ -15,7 +15,7 @@ import Tag from '../common/Tag'
 import * as types from '../../constants/ActionTypes'
 import { OutPortal } from 'react-reverse-portal'
 import MediaSlider from '../MediaSlider'
-import { sortByPlayCount } from '../../utils/sorting'
+import { topSongsByPlayCount } from '../../utils/sorting'
 import Lyrics from './Lyrics'
 import BecauseYouListened from '../BecauseYouListened'
 import { getStreamUri, releaseStreamSource } from '../../services/Song/StreamUriService'
@@ -86,10 +86,9 @@ const SongView = ({ songId, loading, className = '', dispatch, playerPortal, pla
   // shared collection array on every render.
   const sameGenreSongs = React.useMemo(() => {
     if (!genres.length || !songsByGenre[genres[0]]) return null
-    return [...songsByGenre[genres[0]]]
-      .sort((songId1: string, songId2: string) => sortByPlayCount(songId1, songId2, rows))
-      .slice(0, MAX_LIST_ITEMS)
-      .map((songId: string) => rows[songId])
+    // Deep interface: the sort/slice/lookup dance used to live here;
+    // topSongsByPlayCount owns it now (and ties break deterministically).
+    return topSongsByPlayCount(songsByGenre[genres[0]], rows, MAX_LIST_ITEMS)
   }, [genres, songsByGenre, rows])
 
   const relatedAlbums = React.useMemo(() => {
