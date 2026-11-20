@@ -1,6 +1,6 @@
 import type { LiveStore } from '../accessor'
 import { mediaEvents } from '../events/media'
-import { partitionSyncBatch, type ExistingMediaRow } from './mediaDiff'
+import { partitionSyncBatch, type ExistingMediaRow } from '../../library/mediaDiff'
 import { NormalizedMedia } from '../../../utils/normalizeMedia'
 import { profiler } from '../../../utils/performanceProfiler'
 import { createLogger } from '../../../utils/logger'

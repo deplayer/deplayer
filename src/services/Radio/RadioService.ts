@@ -7,7 +7,7 @@
 
 import type { LiveStore } from '../../stores/livestore/accessor'
 import { mediaEvents } from '../../stores/livestore/events/media'
-import { partitionSyncBatch, type ExistingMediaRow } from '../../stores/livestore/services/mediaDiff'
+import { partitionSyncBatch, type ExistingMediaRow } from '../../stores/library/mediaDiff'
 import { toEventPayload } from '../../stores/livestore/services/BatchedMediaCommitter'
 import type { SettingsShape } from '../settings/shape'
 import type { MediaRow } from '../../types/media'
