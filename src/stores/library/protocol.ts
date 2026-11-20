@@ -8,7 +8,7 @@ export type LibraryRequest =
 
 export type LibraryResponse =
   | { id: number; ok: true; rows: LibraryRow[] }
-  | { id: number; ok: false; error: string }
+  | { id: number; ok: false; error: string; damaged?: boolean }
 
 /** Posted by the worker after a write, and on the BroadcastChannel for other tabs. */
 export interface LibraryChanged {

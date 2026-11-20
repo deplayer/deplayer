@@ -50,10 +50,19 @@ export function runMigrationOnce(): Promise<MigrationResult | 'already-done'> {
   return inFlight
 }
 
+const removeLegacyDirectory = async (dir: string) => {
+  await (await opfsRoot()).removeEntry(dir, { recursive: true })
+}
+
 async function migrate(): Promise<MigrationResult | 'already-done'> {
-  if (localStorage.getItem(MIGRATION_MARKER) === String(STORE_GENERATION)) return 'already-done'
   const legacyId = resolveLegacyStoreId()
   const dir = legacyDirectory(legacyId)
+  if (localStorage.getItem(MIGRATION_MARKER) === String(STORE_GENERATION)) {
+    // The legacy worker can keep its OPFS handles until the page goes away,
+    // so deleting right after the copy may fail; retry while nothing has it open.
+    if (await directoryExists(dir)) await removeLegacyDirectory(dir).catch((error: unknown) => logger.warn('Legacy store still in use', error))
+    return 'already-done'
+  }
   const result = await migrateLegacyStore({
     library: getLibrary(),
     async openLegacy() {
@@ -70,7 +79,7 @@ async function migrate(): Promise<MigrationResult | 'already-done'> {
     },
     async discardLegacy(legacy) {
       await legacy.shutdownPromise()
-      await (await opfsRoot()).removeEntry(dir, { recursive: true }).catch((error: unknown) => logger.warn('Could not delete the legacy store', error))
+      await removeLegacyDirectory(dir).catch((error: unknown) => logger.warn('Legacy store still in use; deleting on next boot', error))
     },
   })
   localStorage.setItem(MIGRATION_MARKER, String(STORE_GENERATION))

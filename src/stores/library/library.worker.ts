@@ -55,6 +55,12 @@ async function withRetry<T>(module: RetryModule, run: () => T): Promise<T> {
   }
 }
 
+const SQLITE_CORRUPT = 11
+const SQLITE_NOTADB = 26
+
+const isDamaged = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && (error.code === SQLITE_CORRUPT || error.code === SQLITE_NOTADB)
+
 const ready = open()
 
 const announce = (changed: LibraryChanged) => {
@@ -80,7 +86,9 @@ self.addEventListener('message', (event: MessageEvent<LibraryRequest>) => {
         announce({ type: 'changed', tables: LIBRARY_TABLES })
       }
     } catch (error) {
-      response = { id: request.id, ok: false, error: error instanceof Error ? error.message : String(error) }
+      // A damaged file is reported, not repaired here: only terminating this
+      // worker releases its OPFS handles so the client can delete the file.
+      response = { id: request.id, ok: false, error: error instanceof Error ? error.message : String(error), damaged: isDamaged(error) }
     }
     self.postMessage(response)
   })()

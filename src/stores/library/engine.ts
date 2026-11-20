@@ -61,11 +61,13 @@ export class LibraryEngine {
 
   /**
    * Pragmas, health check and schema. The library is a cache: durability is
-   * traded for speed, and a damaged or outdated schema is rebuilt empty (the
-   * next Provider sync refills it, since sync_state goes with it).
+   * traded for speed (no fsync), but the rollback journal stays on disk so a
+   * tab killed mid-write recovers instead of corrupting the file. A damaged
+   * or outdated schema is rebuilt empty (the next Provider sync refills it,
+   * since sync_state goes with it).
    */
   prepare(options: LibraryEngineOptions = {}): void {
-    this.query('PRAGMA journal_mode=MEMORY')
+    this.query('PRAGMA journal_mode=DELETE')
     this.query('PRAGMA synchronous=OFF')
     const check = options.quickCheck?.() ?? String(this.query('PRAGMA quick_check')[0]?.quick_check ?? '')
     const version = check === 'ok' ? this.schemaVersion() : null

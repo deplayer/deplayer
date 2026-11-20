@@ -1,5 +1,5 @@
 import type { LibraryEngine, LibraryRow, LibraryStatement, SqlValue } from './engine'
-import { LIBRARY_CHANNEL, type LibraryChanged, type LibraryRequest, type LibraryResponse } from './protocol'
+import { LIBRARY_CHANNEL, LIBRARY_FILE, type LibraryChanged, type LibraryRequest, type LibraryResponse } from './protocol'
 import { LIBRARY_TABLES, type LibraryTable } from './schema'
 
 export type { LibraryStatement, SqlValue, LibraryRow } from './engine'
@@ -56,38 +56,65 @@ export const makeInProcessClient = (engine: LibraryEngine): LibraryClient => {
 
 /**
  * The browser client: SQL runs in `library.worker.ts` (wa-sqlite on OPFS).
- * Writes from other tabs arrive on the BroadcastChannel.
+ * Writes from other tabs arrive on the BroadcastChannel. When the worker
+ * reports a damaged file, the client terminates it (releasing its OPFS
+ * handles), deletes the file and starts a fresh worker on an empty cache;
+ * the next Provider sync refills it.
  */
 export const createLibraryClient = (): LibraryClient => {
-  const worker = new Worker(new URL('./library.worker.ts', import.meta.url), { type: 'module' })
   const listeners = new Listeners()
   const pending = new Map<number, { resolve: (rows: LibraryRow[]) => void; reject: (e: Error) => void }>()
   let nextId = 1
+  let recovering: Promise<void> | null = null
 
-  worker.addEventListener('message', (event: MessageEvent<LibraryResponse | LibraryChanged>) => {
-    const msg = event.data
-    if ('type' in msg) {
-      listeners.notify(msg.tables)
-      return
-    }
-    const entry = pending.get(msg.id)
-    if (!entry) return
-    pending.delete(msg.id)
-    if (msg.ok) entry.resolve(msg.rows)
-    else entry.reject(new Error(msg.error))
-  })
+  const spawn = () => {
+    const w = new Worker(new URL('./library.worker.ts', import.meta.url), { type: 'module' })
+    w.addEventListener('message', (event: MessageEvent<LibraryResponse | LibraryChanged>) => {
+      const msg = event.data
+      if ('type' in msg) {
+        listeners.notify(msg.tables)
+        return
+      }
+      const entry = pending.get(msg.id)
+      if (!entry) return
+      pending.delete(msg.id)
+      if (msg.ok) entry.resolve(msg.rows)
+      else {
+        entry.reject(new Error(msg.error))
+        if (msg.damaged) void recover()
+      }
+    })
+    return w
+  }
+  let worker = spawn()
+
+  const recover = () =>
+    (recovering ??= (async () => {
+      worker.terminate()
+      for (const entry of pending.values()) entry.reject(new Error('Library cache was damaged and is being rebuilt'))
+      pending.clear()
+      const root = await navigator.storage.getDirectory()
+      for (const name of [LIBRARY_FILE, `${LIBRARY_FILE}-journal`]) await root.removeEntry(name).catch(() => undefined)
+      worker = spawn()
+      listeners.notify(LIBRARY_TABLES)
+    })().finally(() => {
+      recovering = null
+    }))
+
   const channel = new BroadcastChannel(LIBRARY_CHANNEL)
   channel.addEventListener('message', (event: MessageEvent<LibraryChanged>) => listeners.notify(event.data.tables))
 
   // Distributive Omit keeps each request variant's own fields.
   type RequestBody = LibraryRequest extends infer R ? (R extends LibraryRequest ? Omit<R, 'id'> : never) : never
-  const send = (request: RequestBody): Promise<LibraryRow[]> =>
+  const send = async (request: RequestBody): Promise<LibraryRow[]> => {
+    if (recovering) await recovering
     // Executor form: the tsconfig lib target predates Promise.withResolvers.
-    new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const id = nextId++
       pending.set(id, { resolve, reject })
       worker.postMessage({ ...request, id })
     })
+  }
 
   return {
     query: async <T,>(sql: string, binds: readonly SqlValue[] = []) => (await send({ op: 'query', sql, binds })) as T[],
