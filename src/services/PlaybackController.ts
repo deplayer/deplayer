@@ -498,7 +498,11 @@ export function createLiveStorePlaybackDataPort(
     },
 
     async readMedia(songId: string): Promise<MediaRow | null> {
-      return readMedia(library(), songId)
+      // A failing library read (cache being rebuilt) idles like a missing track.
+      return readMedia(library(), songId).catch((error: unknown) => {
+        console.error('Library read failed', error)
+        return null
+      })
     },
 
     async replaceQueue(trackIds: readonly string[]): Promise<void> {

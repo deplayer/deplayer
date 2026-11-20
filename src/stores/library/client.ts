@@ -54,6 +54,8 @@ export const makeInProcessClient = (engine: LibraryEngine): LibraryClient => {
   }
 }
 
+const MAX_RECOVERIES = 3
+
 /**
  * The browser client: SQL runs in `library.worker.ts` (wa-sqlite on OPFS).
  * Writes from other tabs arrive on the BroadcastChannel. When the worker
@@ -88,18 +90,39 @@ export const createLibraryClient = (): LibraryClient => {
   }
   let worker = spawn()
 
-  const recover = () =>
-    (recovering ??= (async () => {
+  let recoveries = 0
+  const recover = () => {
+    // Cap per session: a file that cannot be deleted must not respawn forever.
+    if (recovering || recoveries >= MAX_RECOVERIES) return recovering
+    recoveries++
+    recovering = (async () => {
       worker.terminate()
       for (const entry of pending.values()) entry.reject(new Error('Library cache was damaged and is being rebuilt'))
       pending.clear()
       const root = await navigator.storage.getDirectory()
-      for (const name of [LIBRARY_FILE, `${LIBRARY_FILE}-journal`]) await root.removeEntry(name).catch(() => undefined)
+      for (const name of [LIBRARY_FILE, `${LIBRARY_FILE}-journal`]) {
+        // Handles are released asynchronously after terminate(); retry briefly.
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await root.removeEntry(name)
+            break
+          } catch (error) {
+            if ((error as DOMException)?.name === 'NotFoundError') break
+            if (attempt >= 9) {
+              console.error(`Library cache: could not delete ${name}`, error)
+              break
+            }
+            await new Promise((resolve) => setTimeout(resolve, 200))
+          }
+        }
+      }
       worker = spawn()
       listeners.notify(LIBRARY_TABLES)
     })().finally(() => {
       recovering = null
-    }))
+    })
+    return recovering
+  }
 
   const channel = new BroadcastChannel(LIBRARY_CHANNEL)
   channel.addEventListener('message', (event: MessageEvent<LibraryChanged>) => listeners.notify(event.data.tables))

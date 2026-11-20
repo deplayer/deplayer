@@ -41,14 +41,6 @@ describe('LibraryClient', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 
-  it('corrupt file is recreated empty', async () => {
-    const lib = await makeTestLibrary({ quickCheck: () => 'database disk image is malformed' })
-    expect(await lib.query('SELECT name FROM sqlite_master WHERE type = ? AND name = ?', ['table', 'media'])).toEqual([
-      { name: 'media' },
-    ])
-    expect(await lib.query('SELECT id FROM artists')).toEqual([])
-  })
-
   it('reset drops rows and sync_state', async () => {
     const lib = await makeTestLibrary()
     await lib.write(

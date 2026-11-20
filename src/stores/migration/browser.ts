@@ -30,9 +30,19 @@ const directoryExists = async (name: string) => {
   }
 }
 
-/** Resolves once the store's leader has persisted every commit. */
+const PERSIST_TIMEOUT_MS = 60_000
+
+/**
+ * Resolves once the store's leader has persisted every commit. Throws after
+ * a minute so the app opens anyway; the marker stays unset and the next boot
+ * retries (the import is idempotent).
+ */
 const persisted = async (store: { syncStatus(): { pendingCount: number } }) => {
-  while (store.syncStatus().pendingCount > 0) await new Promise((resolve) => setTimeout(resolve, 100))
+  const deadline = Date.now() + PERSIST_TIMEOUT_MS
+  while (store.syncStatus().pendingCount > 0) {
+    if (Date.now() > deadline) throw new Error('Migration import was not persisted in time')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
 }
 
 let inFlight: Promise<MigrationResult | 'already-done'> | null = null

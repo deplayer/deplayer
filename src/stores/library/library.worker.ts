@@ -63,8 +63,9 @@ const isDamaged = (error: unknown): boolean =>
 
 const ready = open()
 
+// The page's own BroadcastChannel receives this too (only the sending object
+// is excluded), so one channel post reaches every tab exactly once.
 const announce = (changed: LibraryChanged) => {
-  self.postMessage(changed)
   channel.postMessage(changed)
 }
 

@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from 'react'
 import SQLiteESMFactory from '@livestore/wa-sqlite/dist/wa-sqlite.node.mjs'
 import * as SQLite from '@livestore/wa-sqlite'
-import { LibraryEngine, type LibraryEngineOptions } from '../stores/library/engine'
+import { LibraryEngine } from '../stores/library/engine'
 import { makeInProcessClient, type LibraryClient } from '../stores/library/client'
 import { LibraryProvider } from '../stores/library/LibraryProvider'
 import { applySyncPage } from '../stores/library/writer'
@@ -15,12 +15,12 @@ let sqlitePromise: Promise<ReturnType<typeof SQLite.Factory>> | null = null
  * LibraryClient interface the app uses. Subscribers fire synchronously
  * after each write.
  */
-export const makeTestLibrary = async (options: LibraryEngineOptions = {}): Promise<LibraryClient> => {
+export const makeTestLibrary = async (): Promise<LibraryClient> => {
   sqlitePromise ??= SQLiteESMFactory().then((module: unknown) => SQLite.Factory(module))
   const sqlite3 = await sqlitePromise
   const db = await sqlite3.open_v2(':memory:')
   const engine = new LibraryEngine(sqlite3, db)
-  engine.prepare(options)
+  engine.prepare()
   return makeInProcessClient(engine)
 }
 

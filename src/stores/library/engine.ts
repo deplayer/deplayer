@@ -10,11 +10,6 @@ export interface LibraryStatement {
 
 export type LibraryRow = Record<string, SqlValue>
 
-export interface LibraryEngineOptions {
-  /** Test seam: replaces `PRAGMA quick_check`. */
-  quickCheck?: () => string
-}
-
 /**
  * Synchronous access to one open library database. The browser worker and
  * the node test harness both drive this; only how the connection is opened
@@ -60,18 +55,17 @@ export class LibraryEngine {
   }
 
   /**
-   * Pragmas, health check and schema. The library is a cache: durability is
-   * traded for speed (no fsync), but the rollback journal stays on disk so a
-   * tab killed mid-write recovers instead of corrupting the file. A damaged
-   * or outdated schema is rebuilt empty (the next Provider sync refills it,
-   * since sync_state goes with it).
+   * Pragmas and schema. The library is a cache: durability is traded for
+   * speed (no fsync), but the rollback journal stays on disk so a tab killed
+   * mid-write recovers instead of corrupting the file. No integrity scan at
+   * boot (it reads the whole file in every tab): damage is detected when a
+   * query hits it and the client rebuilds the file. An outdated schema is
+   * rebuilt empty; the next Provider sync refills it.
    */
-  prepare(options: LibraryEngineOptions = {}): void {
+  prepare(): void {
     this.query('PRAGMA journal_mode=DELETE')
     this.query('PRAGMA synchronous=OFF')
-    const check = options.quickCheck?.() ?? String(this.query('PRAGMA quick_check')[0]?.quick_check ?? '')
-    const version = check === 'ok' ? this.schemaVersion() : null
-    if (version !== LIBRARY_SCHEMA_VERSION) this.rebuild()
+    if (this.schemaVersion() !== LIBRARY_SCHEMA_VERSION) this.rebuild()
   }
 
   /** Drops every table and recreates the schema empty. */
