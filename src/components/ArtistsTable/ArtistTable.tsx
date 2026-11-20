@@ -19,6 +19,9 @@ interface GridProps {
   style: React.CSSProperties
 }
 
+// songsByArtist is sparse: no key for an artist with no library tracks, or before the media query lands.
+const NO_SONGS: string[] = []
+
 const ArtistTable = () => {
   // Get data from LiveStore hooks
   const artistsMap = useArtistsMap()
@@ -63,7 +66,7 @@ const ArtistTable = () => {
       <ArtistRow
         key={props.key}
         artist={artist}
-        songs={songsByArtist[artist.id]}
+        songs={songsByArtist[artist.id] ?? NO_SONGS}
         style={props.style}
       />
     )
@@ -78,7 +81,7 @@ const ArtistTable = () => {
       <ArtistGridItem
         key={props.key}
         artist={artist}
-        songs={songsByArtist[artist.id]}
+        songs={songsByArtist[artist.id] ?? NO_SONGS}
         style={props.style}
       />
     )
