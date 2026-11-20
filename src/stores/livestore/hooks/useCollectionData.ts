@@ -6,49 +6,36 @@ import {
   buildCollectionClauses,
   collectionAllIdsQuery,
   collectionCountQuery,
-  collectionWindowQuery,
   parseIds,
 } from '../collection/filter'
-import { rawToMediaRow } from '../transformMedia'
 import { createLogger } from '../../../utils/logger'
-import type { MediaRow } from '../../../types/media'
 
 const logger = createLogger({ namespace: 'useCollectionData' })
 
-/** Rows in the first window (and the growth step for subsequent windows). */
-export const COLLECTION_WINDOW_STEP = 250
-
 export interface CollectionData {
-  /** Snapshot ids (window-bounded, ordered by title then id). */
+  /** Snapshot of every matching id, ordered by title then id. */
   ids: string[]
-  /** Snapshot rows as an id-keyed map — same rows, for prop fast paths. */
-  map: Record<string, MediaRow>
   /** Live count for the current clauses (undefined until the query lands). */
   count: number | undefined
-  /** True while a (re)fetch of the window is in flight. */
+  /** True while a (re)fetch of the id list is in flight. */
   fetching: boolean
-  /** Whether the window can grow further (count known and beyond the window). */
-  hasMore: boolean
-  /** Grow the window by one step and refetch. */
-  grow: () => void
-  /** One-shot all matching ids (Play All / Play Next semantics). */
+  /** One-shot all matching ids, fresh at call time (Play All / Play Next). */
   resolveAllIds: () => Promise<string[]>
 }
 
 /**
- * Windowed collection data over the collection-filter module.
+ * Collection data over the collection-filter module.
  *
- * The window is a snapshot: refetched on filter/search change or growth,
- * never on sync commits — provider sync cannot shift rows under the user's
- * scroll position. The count is a separate live query, so sync ticks update
- * the number cheaply without touching the row snapshot at all.
- *
- * @returns Windowed ids/map plus the live count and window controls
+ * The ordered id list is one snapshot query per filter/search change, so the
+ * list knows its full length up front (real scrollbar, jump to any row). Rows
+ * are not fetched here: MusicTable loads media by id for the blocks around
+ * the viewport. The snapshot is not subscribed, so provider sync cannot shift
+ * rows under the user's scroll position; the count is a separate live query.
  *
  * @example
  * ```tsx
- * const { ids, map, count, hasMore, grow } = useCollectionData()
- * return <MusicTable tableIds={ids} mediaMap={map} total={count} hasMore={hasMore} onLoadMore={grow} />
+ * const { ids, count, resolveAllIds } = useCollectionData()
+ * return <MusicTable tableIds={ids} total={count} resolveAllIds={resolveAllIds} />
  * ```
  */
 export const useCollectionData = (): CollectionData => {
@@ -71,17 +58,16 @@ export const useCollectionData = (): CollectionData => {
     [filters, searchTerm, favoriteIdsArray],
   )
 
-  const [limit, setLimit] = useState(COLLECTION_WINDOW_STEP)
-  const [rows, setRows] = useState<MediaRow[]>([])
+  const [ids, setIds] = useState<string[]>([])
   const [fetching, setFetching] = useState(true)
 
   // Memoized query objects keep identity stable across renders (useQuery
   // keys its subscription by query identity).
-  const windowQuery = useMemo(() => collectionWindowQuery(clauses, limit), [clauses, limit])
   const countQuery = useMemo(() => collectionCountQuery(clauses), [clauses])
   const allIdsQuery = useMemo(() => collectionAllIdsQuery(clauses), [clauses])
+
   // Snapshot fetch: cancellation-guarded so a rapid filter change can never
-  // land a stale window over a newer one.
+  // land a stale list over a newer one.
   useEffect(() => {
     let cancelled = false
     setFetching(true)
@@ -89,27 +75,20 @@ export const useCollectionData = (): CollectionData => {
     // so await inside an IIFE instead of chaining .then on a maybe-promise.
     void (async () => {
       try {
-        const raw: unknown = await storeRef.current.query(windowQuery)
+        const next = parseIds(await storeRef.current.query(allIdsQuery))
         if (cancelled) return
-        const next: MediaRow[] = []
-        const list = Array.isArray(raw) ? raw : []
-        for (const item of list) {
-          const row = rawToMediaRow(item)
-          if (row) next.push(row)
-        }
-        setRows(next)
-        setFetching(false)
+        setIds(next)
       } catch (error) {
-        logger.error('Window fetch failed', error)
+        logger.error('Id list fetch failed', error)
         if (cancelled) return
-        setRows([])
-        setFetching(false)
+        setIds([])
       }
+      setFetching(false)
     })()
     return () => {
       cancelled = true
     }
-  }, [windowQuery])
+  }, [allIdsQuery])
 
   // Live count — the only subscribed query, so sync ticks stay O(aggregate).
   const countRaw = store.useQuery(countQuery as Parameters<typeof store.useQuery>[0])
@@ -122,15 +101,6 @@ export const useCollectionData = (): CollectionData => {
     return typeof value === 'number' ? value : undefined
   }, [countRaw])
 
-  const ids = useMemo(() => rows.map(r => r.id), [rows])
-  const map = useMemo(() => {
-    const m: Record<string, MediaRow> = {}
-    for (const row of rows) m[row.id] = row
-    return m
-  }, [rows])
-
-  const grow = useCallback(() => setLimit(l => l + COLLECTION_WINDOW_STEP), [])
-
   const resolveAllIds = useCallback(async (): Promise<string[]> => {
     try {
       return parseIds(await storeRef.current.query(allIdsQuery))
@@ -140,10 +110,5 @@ export const useCollectionData = (): CollectionData => {
     }
   }, [allIdsQuery])
 
-  // Growth oracle: the live count when it has landed; otherwise a full
-  // window page implies more (the standard infinite-scroll heuristic), so a
-  // failed count query can never freeze growth at the first window.
-  const hasMore = count !== undefined ? count > ids.length : ids.length >= limit
-
-  return { ids, map, count, fetching, hasMore, grow, resolveAllIds }
+  return { ids, count, fetching, resolveAllIds }
 }

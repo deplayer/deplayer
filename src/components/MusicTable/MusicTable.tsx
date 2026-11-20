@@ -24,9 +24,7 @@ type QueueData = QueueState | null
 
 /** Rows rendered beyond the viewport by react-virtualized's overscan. */
 const OVERSCAN_ROWS = 10
-/** Grow the data window this many rows before the loaded edge (2x overscan). */
-const GROW_AHEAD_OF_ROWS = OVERSCAN_ROWS * 2
-/** Rows per media fetch block when MusicTable loads media itself (the queue). */
+/** Rows per media fetch block when MusicTable loads media itself. */
 const MEDIA_BLOCK_ROWS = 50
 
 type Props = {
@@ -40,10 +38,6 @@ type Props = {
   slim?: boolean,
   /** Live total for the current filter; falls back to the loaded row count. */
   total?: number,
-  /** True when the window can grow (more rows beyond the loaded window). */
-  hasMore?: boolean,
-  /** Called when the user scrolls near the end of the loaded window. */
-  onLoadMore?: () => void,
   /** One-shot resolver for ALL ids in the current filter (Play All/Next). */
   resolveAllIds?: () => Promise<string[]>,
 }
@@ -202,8 +196,6 @@ const MusicTable = ({
   disableAddButton,
   slim,
   total,
-  hasMore,
-  onLoadMore,
   resolveAllIds,
 }: Props) => {
   
@@ -227,10 +219,10 @@ const MusicTable = ({
   const lastScrollTopRef = React.useRef(0)
   const [isToolbarHidden, setIsToolbarHidden] = React.useState(false)
 
-  // Media window: without a mediaMap prop (the queue), MusicTable fetches
-  // media with one IN query for the blocks of rows around the viewport, instead
-  // of one subscription per row. Block-aligned so the query only changes when
-  // the viewport crosses a block edge.
+  // Media window: without a mediaMap prop (the queue, the Collection),
+  // MusicTable fetches media with one IN query for the blocks of rows around
+  // the viewport, instead of one subscription per row. Block-aligned so the
+  // query only changes when the viewport crosses a block edge.
   const [mediaBlocks, setMediaBlocks] = React.useState({ first: 0, last: 0 })
   const showRows = React.useCallback((start: number, stop: number) => {
     const first = Math.floor(Math.max(0, start - OVERSCAN_ROWS) / MEDIA_BLOCK_ROWS)
@@ -252,13 +244,10 @@ const MusicTable = ({
   const windowMediaMap = useMediaMapForIds(windowIdsRef.current)
   const rowMedia = mediaMap ?? windowMediaMap
 
-  // Window growth: react-virtualized reports rendered ranges; grow the data
-  // window when the viewport approaches the loaded edge. The threshold is
-  // derived from OVERSCAN so the two can't silently desync.
-  const handleRowsRendered = React.useCallback(({ overscanStartIndex, overscanStopIndex, stopIndex }: { overscanStartIndex: number, overscanStopIndex: number, stopIndex: number }) => {
+  // react-virtualized reports rendered ranges; load media for those blocks.
+  const handleRowsRendered = React.useCallback(({ overscanStartIndex, overscanStopIndex }: { overscanStartIndex: number, overscanStopIndex: number }) => {
     showRows(overscanStartIndex, overscanStopIndex)
-    if (hasMore && onLoadMore && stopIndex >= tableIds.length - 1 - GROW_AHEAD_OF_ROWS) onLoadMore()
-  }, [showRows, hasMore, onLoadMore, tableIds.length])
+  }, [showRows])
 
   const errors = error && <div>{error}</div>
 
@@ -312,8 +301,8 @@ const MusicTable = ({
   // Auto-scroll to the active track on mount and whenever it changes
   // (next/prev/error). The clear-effect below resets scrollToIndex after a
   // short window so user scrolling isn't permanently overridden. tableIds is
-  // read through the ref on purpose: the Collection window grows while the
-  // user scrolls, and re-running on that would yank them back to the track.
+  // read through the ref on purpose: a new id snapshot (filter change) must
+  // not re-run this and yank the user back to the track.
   const [scrollToIndex, setScrollToIndex] = React.useState(-1)
   React.useEffect(() => {
     if (disableCurrent) return

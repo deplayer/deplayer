@@ -2,18 +2,15 @@
  * Collection filter module.
  *
  * Owns every match semantic for the collection list as SQL clauses, and
- * exposes three queries built from those clauses:
+ * exposes two queries built from those clauses:
  *
- * - `collectionWindowQuery` — a bounded snapshot of full rows, ordered by
- *   `(title, id)`, refreshed only when the caller refetches (filter/search
- *   change or window growth). Deliberately not subscribed: sync commits
- *   cannot shift rows under the user's scroll position.
  * - `collectionCountQuery` — a live aggregate for the same clauses.
- * - `collectionAllIdsQuery` — the unbounded id list for one-shot consumers
- *   (Play All, smart playlists) that need the whole filtered collection.
+ * - `collectionAllIdsQuery` — the ordered id list. The Collection view
+ *   snapshots it (rows are fetched per visible block by id), and one-shot
+ *   consumers (Play All, smart playlists) read it whole.
  *
- * All three share one clause builder, so the WHERE semantics cannot drift
- * between the count and the rows it counts.
+ * Both share one clause builder, so the WHERE semantics cannot drift
+ * between the count and the ids it counts.
  *
  * Match semantics (parity with the previous client-side predicate):
  * - OR within a category, AND across categories.
@@ -23,7 +20,6 @@
  */
 
 import { queryDb, Schema } from '@livestore/livestore'
-import { MEDIA_ROW_COLUMNS_SQL, mediaRowSchema } from '../query'
 
 export interface Filter {
   genres: string[]
@@ -97,8 +93,13 @@ export interface CollectionClauses {
   /** Genre filters require the indexed media_genres join. */
   readonly genreJoin: boolean
 }
-/** Predicate excluding Outside tracks; shared by every collection-style query. */
-export const OUTSIDE_EXCLUDED = 'm.outside = 0'
+/**
+ * Predicate excluding Outside tracks; shared by every collection-style query.
+ * The unary `+` keeps SQLite off idx_media_outside (nearly every row matches
+ * it) so ordered queries walk idx_media_title instead of sorting the whole
+ * library in a temp b-tree: 63k-row id list 557 ms → 267 ms in dev.
+ */
+export const OUTSIDE_EXCLUDED = '+m.outside = 0'
 
 /** Escape LIKE wildcards so a user term containing %/_/\\ matches literally. */
 const escapeLike = (term: string): string => term.replace(/[\\%_]/g, (ch) => `\\${ch}`)
@@ -170,10 +171,12 @@ export const buildCollectionClauses = (
 }
 
 // ---------------------------------------------------------------------------
-// Queries — all three share the clauses, so count/window/ids cannot drift
+// Queries — both share the clauses, so the count and ids cannot drift
 // ---------------------------------------------------------------------------
 
-const idSchema = Schema.Array(Schema.Struct({ id: Schema.String }))
+// Pass-through: decoding every row through Effect Schema costs ~350 ms cold
+// for a 63k-id library; parseIds validates the shape instead.
+const idRowsSchema = Schema.Array(Schema.Unknown)
 
 const countSchema = Schema.Array(Schema.Struct({ count: Schema.Number }))
 
@@ -181,21 +184,6 @@ const fromSql = (c: CollectionClauses): string =>
   c.genreJoin ? 'FROM media m INNER JOIN media_genres mg ON mg.mediaId = m.id' : 'FROM media m'
 
 const whereSql = (c: CollectionClauses): string => (c.where.length > 0 ? ` WHERE ${c.where}` : '')
-
-/**
- * Bounded snapshot of full rows, ordered deterministically by `(title, id)`.
- *
- * @param limit - window size; the caller refetches with a larger limit to
- * grow the window (results are a stable prefix, so growth never reorders).
- */
-export const collectionWindowQuery = (c: CollectionClauses, limit: number) =>
-  queryDb({
-    query:
-      `SELECT ${c.genreJoin ? 'DISTINCT ' : ''}${MEDIA_ROW_COLUMNS_SQL}` +
-      ` ${fromSql(c)}${whereSql(c)} ORDER BY m.title ASC, m.id ASC LIMIT ${limit}`,
-    bindValues: c.bindValues,
-    schema: mediaRowSchema,
-  })
 
 /** Live count for the same clauses (DISTINCT when the genre join fans out). */
 export const collectionCountQuery = (c: CollectionClauses) =>
@@ -206,12 +194,12 @@ export const collectionCountQuery = (c: CollectionClauses) =>
     schema: countSchema,
   })
 
-/** All matching ids in window order — for one-shot whole-collection consumers. */
+/** All matching ids in title order, as raw rows; read them with `parseIds`. */
 export const collectionAllIdsQuery = (c: CollectionClauses) =>
   queryDb({
     query:
       `SELECT ${c.genreJoin ? 'DISTINCT ' : ''}m.id AS id ${fromSql(c)}${whereSql(c)}` +
       ` ORDER BY m.title ASC, m.id ASC`,
     bindValues: c.bindValues,
-    schema: idSchema,
+    schema: idRowsSchema,
   })

@@ -15,11 +15,11 @@ const Collection = () => {
   const liveSettings = useSettings()
   const booting = useUIStore(s => s.bootStatus === 'booting')
 
-  const { ids, map, count, fetching, hasMore, grow, resolveAllIds } = useCollectionData()
+  const { ids, count, fetching, resolveAllIds } = useCollectionData()
 
-  // Spinner gates: app boot, or the very first window of a fresh filter
-  // while the count is still unknown (prevents an empty-state flash).
-  const awaitingFirstWindow = fetching && ids.length === 0 && count === undefined
+  // Spinner gates: app boot, or the first id list of the view (prevents an
+  // empty-state flash, and MusicTable mounts with the ids it scrolls to).
+  const awaitingFirstWindow = fetching && ids.length === 0
   if (booting || awaitingFirstWindow) {
     return <Spinner />
   }
@@ -61,10 +61,7 @@ const Collection = () => {
         ) : (
           <MusicTable
             tableIds={ids}
-            mediaMap={map}
             total={count}
-            hasMore={hasMore}
-            onLoadMore={grow}
             resolveAllIds={resolveAllIds}
             disableCovers={false}
           />
