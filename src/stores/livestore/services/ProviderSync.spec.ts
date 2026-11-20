@@ -21,7 +21,11 @@ vi.mock('./SyncResumeState', () => ({
   save: vi.fn(),
 }))
 
-const fakeLiveStore = { id: 'test-store' } as unknown as LiveStore
+// The leader confirms every commit at once: syncProvider waits for it per page.
+const fakeLiveStore = {
+  id: 'test-store',
+  syncStatus: () => ({ isSynced: true, pendingCount: 0 }),
+} as unknown as LiveStore
 const SCAN: ScanStatus = {
   scanning: false,
   count: 100,

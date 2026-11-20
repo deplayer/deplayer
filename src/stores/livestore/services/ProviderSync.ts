@@ -60,6 +60,31 @@ const realPacing: SyncPacing = {
 /** Idle time after a page whose commit took `workMs`. */
 export const idleAfterPage = (workMs: number): number => Math.min(MAX_IDLE_MS, Math.round(workMs * 2))
 
+/**
+ * Most events the session may hold that the leader worker has not persisted
+ * yet (one page is ~11 events: 10 media chunks plus the resume save).
+ *
+ * Commits are optimistic: the session applies them at once and pushes them
+ * to the leader, which writes them to OPFS. When the leader is slower than
+ * the sync (Firefox fsyncs every OPFS flush; PushToLeader batches took
+ * 3–15 s), pages pile up unpersisted and a reload drops them, so every visit
+ * re-synced the same songs. Draining after every page costs one leader round
+ * trip per page (~10 s in Firefox); a small backlog keeps the leader's
+ * batches large while bounding the loss on reload to a few pages.
+ */
+const MAX_UNPERSISTED_EVENTS = 55
+const LEADER_POLL_MS = 200
+
+/**
+ * Waits until the session holds at most `maxPending` unpersisted events.
+ * Polls `syncStatus()`: in Firefox `subscribeSyncStatus` stopped delivering
+ * updates mid-sync (pending fell from 58 to 0 with no callback), which
+ * stalled the walk for good.
+ */
+const leaderCaughtUp = async (liveStore: LiveStore, maxPending: number, pacing: SyncPacing): Promise<void> => {
+  while (liveStore.syncStatus().pendingCount > maxPending) await pacing.sleep(LEADER_POLL_MS)
+}
+
 /** A Provider that supports incremental streaming sync. */
 export interface StreamingProvider extends IMusicProvider {
   getScanStatus: () => Promise<ScanStatus>
@@ -173,9 +198,11 @@ export async function syncProvider(
         complete,
         pageSize: SYNC_PAGE_SIZE,
       })
+      // The last page drains fully: "synced" means persisted.
+      await leaderCaughtUp(liveStore, complete ? 0 : MAX_UNPERSISTED_EVENTS, pacing)
 
-      // Per-page progress publish (cheap): the Topbar bar reflects durable
-      // progress — the page above is committed AND its cursor saved.
+      // Per-page progress publish (cheap): the page above is committed and
+      // its cursor saved; the leader holds at most a few pages unpersisted.
       useUIStore.getState().setSyncProgress({
         active: true,
         added,
