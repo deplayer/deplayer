@@ -47,6 +47,12 @@ describe('authorizeSync', () => {
     })
   })
 
+  it('accepts the owner generation-2 storeId and rejects another user g2 store', async () => {
+    const token = await issueToken('alice', SECRET)
+    await expect(authorizeSync({ authToken: token }, 'user-alice-g2', SECRET)).resolves.toEqual({ userId: 'alice' })
+    await expect(authorizeSync({ authToken: token }, 'user-bob-g2', SECRET)).rejects.toThrow('Forbidden store')
+  })
+
   it('rejects a forbidden storeId', async () => {
     const token = await issueToken('alice', SECRET)
     await expect(authorizeSync({ authToken: token }, 'user-bob', SECRET)).rejects.toThrow('Forbidden store')

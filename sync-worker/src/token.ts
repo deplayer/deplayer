@@ -38,15 +38,20 @@ export async function verifyToken(token: string, secret: string): Promise<{ user
   }
 }
 
-/** The only storeId a user may sync: derived from the token, never client-trusted. */
-export function storeIdForUser(userId: string): string {
-  return `user-${userId}`
+/**
+ * The storeIds a user may sync: derived from the token, never client-trusted.
+ * `user-<sub>` is the generation-1 store (media in the eventlog), still synced
+ * by clients that have not migrated; `user-<sub>-g2` is the user-data-only
+ * store that follows the Library cache split.
+ */
+export function storeIdsForUser(userId: string): readonly string[] {
+  return [`user-${userId}`, `user-${userId}-g2`]
 }
 
 /**
  * Authorization boundary for sync traffic. Validates the client-supplied
  * payload (raw JSON from the WS/HTTP transport), verifies the JWT and
- * enforces `storeId === user-<sub>`. Used both by the Worker's
+ * enforces `storeId ∈ storeIdsForUser(sub)`. Used both by the Worker's
  * `validatePayload` (connection time) and by the sync DO's `onPush`/`onPull`
  * callbacks (per push/pull).
  */
@@ -62,7 +67,7 @@ export async function authorizeSync(payload: unknown, storeId: string, secret: s
     throw new Error('Missing auth token')
   }
   const { userId } = await verifyToken(authToken, secret)
-  if (storeId !== storeIdForUser(userId)) {
+  if (!storeIdsForUser(userId).includes(storeId)) {
     throw new Error('Forbidden store')
   }
   return { userId }

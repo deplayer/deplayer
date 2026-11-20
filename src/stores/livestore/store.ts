@@ -33,12 +33,22 @@ const getStoreId = (): string => {
   return newId
 }
 
+/**
+ * Store generation 2 holds user data only (schema v1.0); media moved to the
+ * Library cache. Generation-1 stores use the bare base id and are copied
+ * once by stores/migration.
+ */
+export const STORE_GENERATION = 2
+
+/** The generation-1 store id for this device/user (read by the migrator). */
+export const resolveLegacyStoreId = (): string => {
+  const session = getSyncSession()
+  return session ? `user-${session.userId}` : getStoreId()
+}
+
 let cachedStoreId: string | null = null
 const resolveStoreId = (): string => {
-  if (!cachedStoreId) {
-    const session = getSyncSession()
-    cachedStoreId = session ? `user-${session.userId}` : getStoreId()
-  }
+  cachedStoreId ??= `${resolveLegacyStoreId()}-g${STORE_GENERATION}`
   return cachedStoreId
 }
 

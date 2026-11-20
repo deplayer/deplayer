@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Schema } from '@livestore/utils/effect'
-import { mediaEvents } from './media'
+import { mediaEvents } from './mediaEventsV9'
 
 /**
  * Persisted events keep the schema hash they were written with. Changing a
