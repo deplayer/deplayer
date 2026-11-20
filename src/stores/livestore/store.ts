@@ -3,7 +3,7 @@ import LiveStoreSharedWorker from '@livestore/adapter-web/shared-worker?sharedwo
 import { getSyncUrl } from '../../services/syncAuth/config'
 import { getSyncSession } from '../../services/syncAuth/session'
 import { useStore, type ReactApi } from '@livestore/react'
-import type { Store } from '@livestore/livestore'
+import { createStorePromise, type Store } from '@livestore/livestore'
 import { createContext, createElement, use, type ReactNode } from 'react'
 import { unstable_batchedUpdates as batchUpdates } from 'react-dom'
 import LiveStoreWorker from './livestore.worker?worker'
@@ -82,6 +82,13 @@ const adapter = makePersistedAdapter({
   worker: LiveStoreWorker,
   sharedWorker: LiveStoreSharedWorker,
 })
+
+/**
+ * Open this generation's store outside React (the migrator). Shut it down
+ * before AppStoreProvider mounts: one store instance per id per tab.
+ */
+export const openAppStoreOnce = () =>
+  createStorePromise({ storeId: resolveStoreId(), schema, adapter, syncPayload: resolveSyncPayload() })
 
 /** The app's loaded LiveStore with the React API (`useQuery`, …) attached. */
 export type AppStore = Store<typeof schema> & ReactApi

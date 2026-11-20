@@ -1,0 +1,67 @@
+import { createStorePromise } from '@livestore/livestore'
+import { makePersistedAdapter } from '@livestore/adapter-web'
+import LiveStoreSharedWorker from '@livestore/adapter-web/shared-worker?sharedworker'
+import LegacyWorker from '../livestore/legacy/legacy.worker?worker'
+import { schema as legacySchema } from '../livestore/legacy/schemaV9'
+import { openAppStoreOnce, resolveLegacyStoreId, STORE_GENERATION } from '../livestore/store'
+import { getLibrary } from '../library/instance'
+import { migrateLegacyStore, type LegacyStore, type MigrationResult } from './migrateLegacyStore'
+import { createLogger } from '../../utils/logger'
+
+const logger = createLogger({ namespace: 'migration' })
+
+export const MIGRATION_MARKER = 'deplayer-store-generation'
+
+/**
+ * LiveStore 0.4 keeps a store in the OPFS directory
+ * `livestore-<storeId>@<liveStoreStorageFormatVersion>` (format 6, see
+ * @livestore/adapter-web persisted-sqlite.js sanitizeOpfsDir).
+ */
+const legacyDirectory = (storeId: string) => `livestore-${storeId}@6`
+
+const opfsRoot = () => navigator.storage.getDirectory()
+
+const directoryExists = async (name: string) => {
+  try {
+    await (await opfsRoot()).getDirectoryHandle(name)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Resolves once the store's leader has persisted every commit. */
+const persisted = async (store: { syncStatus(): { pendingCount: number } }) => {
+  while (store.syncStatus().pendingCount > 0) await new Promise((resolve) => setTimeout(resolve, 100))
+}
+
+/**
+ * Run the one-time generation-1 → library cache + generation-2 migration,
+ * once per device. Idempotent: the marker is written only after success.
+ */
+export async function runMigrationOnce(): Promise<MigrationResult | 'already-done'> {
+  if (localStorage.getItem(MIGRATION_MARKER) === String(STORE_GENERATION)) return 'already-done'
+  const legacyId = resolveLegacyStoreId()
+  const dir = legacyDirectory(legacyId)
+  const result = await migrateLegacyStore({
+    library: getLibrary(),
+    async openLegacy() {
+      if (!(await directoryExists(dir))) return null
+      const adapter = makePersistedAdapter({ storage: { type: 'opfs' }, worker: LegacyWorker, sharedWorker: LiveStoreSharedWorker })
+      return createStorePromise({ storeId: legacyId, schema: legacySchema, adapter }) as Promise<LegacyStore>
+    },
+    openG2: openAppStoreOnce,
+    // Persist, then release: AppStoreProvider opens the same id next.
+    async closeG2(g2) {
+      const store = g2 as Awaited<ReturnType<typeof openAppStoreOnce>>
+      await persisted(store)
+      await store.shutdownPromise()
+    },
+    async discardLegacy(legacy) {
+      await legacy.shutdownPromise()
+      await (await opfsRoot()).removeEntry(dir, { recursive: true }).catch((error: unknown) => logger.warn('Could not delete the legacy store', error))
+    },
+  })
+  localStorage.setItem(MIGRATION_MARKER, String(STORE_GENERATION))
+  return result
+}

@@ -12,6 +12,7 @@ import { store, history } from './store/configureStore'
 import { StoreRegistry, StoreRegistryProvider } from '@livestore/react'
 import { AppStoreProvider, useAppStore } from './stores/livestore/store'
 import { LibraryProvider } from './stores/library/LibraryProvider'
+import MigrationGate from './components/MigrationGate'
 import BrowserCompatibilityCheck from './components/BrowserCompatibilityCheck'
 import { ThemeProvider } from './contexts'
 
@@ -109,6 +110,7 @@ const App = () => {
 
   return (
     <BrowserCompatibilityCheck>
+      <MigrationGate>
       <StoreRegistryProvider storeRegistry={storeRegistry}>
         <Suspense fallback={
           <div className='flex items-center justify-center min-h-screen bg-base-200'>
@@ -128,6 +130,7 @@ const App = () => {
           </AppStoreProvider>
         </Suspense>
       </StoreRegistryProvider>
+      </MigrationGate>
     </BrowserCompatibilityCheck>
   )
 }
