@@ -2,21 +2,17 @@ import { describe, expect, it } from 'vitest'
 import {
   EMPTY_FILTER,
   buildCollectionClauses,
-  collectionAllIdsQuery,
-  collectionCountQuery,
+  collectionAllIdsSql,
+  collectionCountSql,
   parseFilter,
   parseIds,
+  type CollectionClauses,
   type Filter,
-} from './filter'
-import { makeTestStore, storeMedia } from '../../../test-utils/liveStore'
-import { favoriteEvents } from '../events/favorites'
+} from './collection'
+import { makeTestLibrary, storeLibraryMedia } from '../../test-utils/library'
+import type { LibraryClient } from './client'
 
 const filter = (overrides: Partial<Filter> = {}): Filter => ({ ...EMPTY_FILTER, ...overrides })
-
-/** QuerySQL surface used for assertions: label carries the SQL text. */
-interface QueryLike {
-  label: string
-}
 
 describe('parseFilter', () => {
   it('returns the empty filter for null/undefined', () => {
@@ -114,73 +110,48 @@ describe('buildCollectionClauses', () => {
   })
 })
 
-describe('collection query builders', () => {
-  it('count: aggregates without the genre join when unfiltered', () => {
-    const q = collectionCountQuery(buildCollectionClauses(filter(), '', [])) as QueryLike
-    expect(q.label).toContain('SELECT COUNT(m.id) AS count FROM media m')
-    expect(q.label).not.toContain('media_genres')
-  })
-
-  it('count: genre filters aggregate DISTINCT over the join', () => {
-    const q = collectionCountQuery(buildCollectionClauses(filter({ genres: ['Rock'] }), '', [])) as QueryLike
-    expect(q.label).toContain('COUNT(DISTINCT m.id)')
-    expect(q.label).toContain('INNER JOIN media_genres')
-  })
-
-  it('allIds: full id list ordered by (title, id), unbounded', () => {
-    const q = collectionAllIdsQuery(buildCollectionClauses(filter(), '', [])) as QueryLike
-    expect(q.label).toContain('SELECT m.id AS id FROM media m')
-    expect(q.label).toContain('ORDER BY m.title ASC, m.id ASC')
-    expect(q.label).not.toContain('LIMIT')
-  })
-
-  it('allIds: genre filters use the media_genres join and DISTINCT', () => {
-    const q = collectionAllIdsQuery(buildCollectionClauses(filter({ genres: ['Rock'] }), '', [])) as QueryLike
-    expect(q.label).toContain('INNER JOIN media_genres mg ON mg.mediaId = m.id')
-    expect(q.label).toContain('DISTINCT')
-  })
-
-  it('count and allIds share identical WHERE semantics', () => {
-    const c = buildCollectionClauses(filter({ artists: ['a1'] }), 'love', [])
-    const count = (collectionCountQuery(c) as QueryLike).label
-    const allIds = (collectionAllIdsQuery(c) as QueryLike).label
-    const where = 'm.artistId IN (?) AND +m.outside = 0 AND (m.title LIKE ?'
-    expect(count).toContain(where)
-    expect(allIds).toContain(where)
-  })
-})
-
-describe('collection queries over Outside tracks (real store)', () => {
-  const item = (id: string, outside: boolean) => ({
-    id,
-    title: id,
-    artist: { id: 'a1', name: 'Artist' },
-    album: { id: 'al1', name: 'Album', artistId: 'a1' },
-    type: 'audio',
-    stream: {},
-    genres: [],
-    outside,
-  })
-
+describe('collection statements over a real library', () => {
   const seed = async () => {
-    const store = await makeTestStore()
-    storeMedia(store, [item('lib', false), item('away', true), item('kept', true)])
-    store.commit(favoriteEvents.mediaFavorited({ id: 'f1', mediaId: 'kept' }))
-    return store
+    const lib = await makeTestLibrary()
+    await storeLibraryMedia(lib, [
+      { id: 'b', title: 'Bravo', genres: ['Rock', 'Jazz'] },
+      { id: 'a', title: 'Alpha', genres: ['Rock'] },
+      { id: 'c', title: 'Alpha', genres: ['Pop'], artist: { id: 'a2', name: 'Other' } },
+      { id: 'away', title: 'Away', outside: true },
+      { id: 'kept', title: 'Kept', outside: true },
+    ])
+    return lib
+  }
+  const ids = async (lib: LibraryClient, c: CollectionClauses) => {
+    const s = collectionAllIdsSql(c)
+    return parseIds(await lib.query(s.sql, s.binds))
+  }
+  const count = async (lib: LibraryClient, c: CollectionClauses) => {
+    const s = collectionCountSql(c)
+    return (await lib.query<{ count: number }>(s.sql, s.binds))[0].count
   }
 
-  it('unfiltered count and all-ids exclude Outside tracks', async () => {
-    const store = await seed()
+  it('orders by title then id and excludes Outside tracks', async () => {
+    const lib = await seed()
     const c = buildCollectionClauses(filter(), '', ['kept'])
-    expect(parseIds(store.query(collectionAllIdsQuery(c)))).toEqual(['lib'])
-    expect(store.query(collectionCountQuery(c))[0].count).toBe(1)
-    await store.shutdownPromise()
+    expect(await ids(lib, c)).toEqual(['a', 'c', 'b'])
+    expect(await count(lib, c)).toBe(3)
   })
 
-  it('favorites filter includes a hearted Outside track', async () => {
-    const store = await seed()
-    const c = buildCollectionClauses(filter({ favorites: true }), '', ['kept'])
-    expect(parseIds(store.query(collectionAllIdsQuery(c)))).toEqual(['kept'])
-    await store.shutdownPromise()
+  it('genre filters count each track once across the join', async () => {
+    const lib = await seed()
+    const c = buildCollectionClauses(filter({ genres: ['Rock', 'Jazz'] }), '', [])
+    expect(await ids(lib, c)).toEqual(['a', 'b'])
+    expect(await count(lib, c)).toBe(2)
+  })
+
+  it('combines categories with AND and the search term', async () => {
+    const lib = await seed()
+    expect(await ids(lib, buildCollectionClauses(filter({ artists: ['a1'] }), 'alp', []))).toEqual(['a'])
+  })
+
+  it('favorites filter passes favorite ids as binds and includes a hearted outside track', async () => {
+    const lib = await seed()
+    expect(await ids(lib, buildCollectionClauses(filter({ favorites: true }), '', ['kept', 'b']))).toEqual(['b', 'kept'])
   })
 })

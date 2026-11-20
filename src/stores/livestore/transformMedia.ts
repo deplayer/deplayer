@@ -34,5 +34,8 @@ export function rawToMediaRow(raw: unknown): MediaRow | null {
     genres: parseGenresCsv(r.genresFlat),
     // SQLite booleans arrive as 0/1 on raw-SQL paths.
     outside: r.outside === true || r.outside === 1,
+    // Library rows carry no play count; hooks that show one overlay
+    // playback_history counts (withPlayCounts).
+    playCount: typeof r.playCount === 'number' ? r.playCount : 0,
   } as MediaRow
 }

@@ -1,6 +1,6 @@
 import type { LiveStore } from '../accessor'
 import { events } from '../schema'
-import type { SmartPlaylistFilters } from '../collection/filter'
+import type { SmartPlaylistFilters } from '../../library/collection'
 
 /**
  * LiveStore Smart Playlists Actions

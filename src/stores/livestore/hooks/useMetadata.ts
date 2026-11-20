@@ -1,107 +1,53 @@
-import { useAppStore } from '../store'
-import { queryDb, Schema } from '@livestore/livestore'
-import { tables } from '../schema'
 import { useMemo } from 'react'
+import { useLibraryQuery } from '../../library/hooks'
 
 /**
- * Metadata Hooks — Bounded DISTINCT queries for filter/facet data.
+ * Metadata Hooks — bounded DISTINCT and COUNT queries over the Library cache
+ * for filters, facets and stats. Empty or 0 until the first result lands.
  */
 
-const ValueRowSchema = Schema.Array(
-  Schema.Struct({ value: Schema.String }),
-)
-
-const availableGenresQuery = queryDb(
-  {
-    query: `SELECT DISTINCT TRIM(genre) AS value FROM media_genres WHERE LENGTH(TRIM(genre)) > 0 ORDER BY value ASC`,
-    schema: ValueRowSchema,
-  },
-  { label: 'collection.availableGenres' },
-)
-
-const availableProvidersQuery = queryDb(
-  {
-    query: `SELECT DISTINCT providersFlat AS value FROM media WHERE providersFlat <> '' AND outside = 0 ORDER BY value ASC`,
-    schema: ValueRowSchema,
-  },
-  { label: 'collection.availableProviders' },
-)
-
-const availableTypesQuery = queryDb(
-  {
-    query: `SELECT DISTINCT TRIM(type) AS value FROM media WHERE LENGTH(TRIM(type)) > 0 AND outside = 0 ORDER BY value ASC`,
-    schema: ValueRowSchema,
-  },
-  { label: 'collection.availableTypes' },
-)
+const distinctTrimmed = (rows: ReadonlyArray<{ value: unknown }>): string[] => {
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const v = typeof row.value === 'string' ? row.value.trim() : ''
+    if (v.length > 0) seen.add(v)
+  }
+  return Array.from(seen).sort()
+}
 
 export const useAvailableGenres = (): string[] => {
-  const store = useAppStore()
-  const result = store.useQuery(availableGenresQuery)
-
-  return useMemo(() => {
-    if (!Array.isArray(result)) return []
-    const seen = new Set<string>()
-    const values: string[] = []
-    for (const row of result) {
-      const v = typeof row?.value === 'string' ? row.value.trim() : ''
-      if (v.length > 0 && !seen.has(v)) {
-        seen.add(v)
-        values.push(v)
-      }
-    }
-    return values.sort()
-  }, [result])
+  const { rows } = useLibraryQuery<{ value: string }>(
+    'SELECT DISTINCT TRIM(genre) AS value FROM media_genres WHERE LENGTH(TRIM(genre)) > 0 ORDER BY value',
+    [],
+    ['media_genres'],
+  )
+  return useMemo(() => distinctTrimmed(rows), [rows])
 }
 
 export const useAvailableProviders = (): string[] => {
-  const store = useAppStore()
-  const result = store.useQuery(availableProvidersQuery)
-
-  return useMemo(() => {
-    if (!Array.isArray(result)) return []
-    const names = new Set<string>()
-    for (const row of result) {
-      if (typeof row?.value !== 'string' || row.value === '') continue
-      for (const name of row.value.split(',')) {
-        const trimmed = name.trim()
-        if (trimmed) names.add(trimmed)
-      }
-    }
-    return Array.from(names).sort()
-  }, [result])
+  const { rows } = useLibraryQuery<{ value: string }>(
+    `SELECT DISTINCT providersFlat AS value FROM media WHERE providersFlat <> '' AND outside = 0`,
+    [],
+    ['media'],
+  )
+  // providersFlat is a CSV: split before de-duplicating.
+  return useMemo(() => distinctTrimmed(rows.flatMap((r) => (typeof r.value === 'string' ? r.value.split(',') : [])).map((value) => ({ value }))), [rows])
 }
 
 export const useAvailableTypes = (): string[] => {
-  const store = useAppStore()
-  const result = store.useQuery(availableTypesQuery)
-
-  return useMemo(() => {
-    if (!Array.isArray(result)) return []
-    const seen = new Set<string>()
-    const values: string[] = []
-    for (const row of result) {
-      const v = typeof row?.value === 'string' ? row.value.trim() : ''
-      if (v.length > 0 && !seen.has(v)) {
-        seen.add(v)
-        values.push(v)
-      }
-    }
-    return values.sort()
-  }, [result])
+  const { rows } = useLibraryQuery<{ value: string }>(
+    'SELECT DISTINCT TRIM(type) AS value FROM media WHERE LENGTH(TRIM(type)) > 0 AND outside = 0 ORDER BY value',
+    [],
+    ['media'],
+  )
+  return useMemo(() => distinctTrimmed(rows), [rows])
 }
 
-export const useMediaCount = (): number => {
-  const store = useAppStore()
-  return store.useQuery(queryDb(tables.media.count().where('outside', '=', false)))
-}
+const useCount = (sql: string, table: 'media' | 'artists' | 'albums'): number =>
+  Number(useLibraryQuery<{ n: number }>(sql, [], [table]).rows[0]?.n ?? 0)
 
-export const useArtistsCount = (): number => {
-  const store = useAppStore()
-  return store.useQuery(queryDb(tables.artists.count()))
-}
+export const useMediaCount = (): number => useCount('SELECT COUNT(*) AS n FROM media WHERE outside = 0', 'media')
 
-export const useAlbumsCount = (): number => {
-  const store = useAppStore()
-  return store.useQuery(queryDb(tables.albums.count()))
-}
+export const useArtistsCount = (): number => useCount('SELECT COUNT(*) AS n FROM artists', 'artists')
+
+export const useAlbumsCount = (): number => useCount('SELECT COUNT(*) AS n FROM albums', 'albums')

@@ -1,15 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, waitFor, act } from '@testing-library/react'
-import { makeTestStore, appStoreFor, storeMedia, type TestLiveStore } from '../../../test-utils/liveStore'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { appStoreFor, makeTestStore, type TestLiveStore } from '../../../test-utils/liveStore'
+import { libraryWrapper, makeTestLibrary, storeLibraryMedia } from '../../../test-utils/library'
+import type { LibraryClient } from '../../library/client'
 
-// Referentially stable: the snapshot effect keys on query identity only.
-const storeHolder: { current: object | null } = { current: null }
+let store: TestLiveStore
+let lib: LibraryClient
 
-vi.mock('../store', () => ({
-  useAppStore: () => storeHolder.current,
-}))
+vi.mock('../store', () => ({ useAppStore: () => appStoreFor(store) }))
+// appStoreFor's useQuery is not memoized; a stable favorites Set keeps the
+// clause memo (and the snapshot effect) from re-running every render.
 vi.mock('./useFavorites', () => {
-  // Referentially stable: the real hook memoizes its LiveStore-derived Set.
   const favoriteIds = new Set<string>()
   return { useFavoriteIds: () => favoriteIds }
 })
@@ -26,22 +27,9 @@ vi.mock('../../uiStore', () => ({
 
 import { useCollectionData } from './useCollectionData'
 
-const item = (id: string, title: string, outside = false) => ({
-  id,
-  title,
-  artist: { id: 'a1', name: 'Artist' },
-  album: { id: 'al1', name: 'Album', artistId: 'a1' },
-  type: 'audio',
-  stream: {},
-  genres: [],
-  outside,
-})
-
-let store: TestLiveStore
-
 beforeEach(async () => {
   store = await makeTestStore()
-  storeHolder.current = { ...appStoreFor(store), query: store.query.bind(store) }
+  lib = await makeTestLibrary()
   mockUiState.searchTerm = ''
 })
 
@@ -49,45 +37,52 @@ afterEach(async () => {
   await store.shutdownPromise()
 })
 
+const render = () => renderHook(() => useCollectionData(), { wrapper: libraryWrapper(lib) })
+
 describe('useCollectionData', () => {
   it('returns every matching id ordered by title, with the count', async () => {
-    storeMedia(store, [item('c', 'Charlie'), item('a', 'Alpha'), item('b', 'Bravo'), item('x', 'Away', true)])
-
-    const { result } = renderHook(() => useCollectionData())
-
+    await storeLibraryMedia(lib, [
+      { id: 'c', title: 'Charlie' },
+      { id: 'a', title: 'Alpha' },
+      { id: 'b', title: 'Bravo' },
+      { id: 'x', title: 'Away', outside: true },
+    ])
+    const { result } = render()
     await waitFor(() => expect(result.current.fetching).toBe(false))
     expect(result.current.ids).toEqual(['a', 'b', 'c'])
-    expect(result.current.count).toBe(3)
+    await waitFor(() => expect(result.current.count).toBe(3))
   })
 
   it('reports an empty collection', async () => {
-    const { result } = renderHook(() => useCollectionData())
-
+    const { result } = render()
     await waitFor(() => expect(result.current.fetching).toBe(false))
     expect(result.current.ids).toEqual([])
-    expect(result.current.count).toBe(0)
+    await waitFor(() => expect(result.current.count).toBe(0))
   })
 
-  it('keeps the id snapshot when media is added, until the filter changes', async () => {
-    storeMedia(store, [item('a', 'Alpha love')])
-    const { result, rerender } = renderHook(() => useCollectionData())
+  it('collection count updates after applySyncPage and the snapshot follows it', async () => {
+    await storeLibraryMedia(lib, [{ id: 'a', title: 'Alpha' }])
+    const { result } = render()
     await waitFor(() => expect(result.current.ids).toEqual(['a']))
-
-    storeMedia(store, [item('b', 'Bravo love')])
-    rerender()
-    expect(result.current.ids).toEqual(['a'])
-
-    mockUiState.searchTerm = 'love'
-    rerender()
+    await act(() => storeLibraryMedia(lib, [{ id: 'b', title: 'Bravo' }]))
+    await waitFor(() => expect(result.current.count).toBe(2))
     await waitFor(() => expect(result.current.ids).toEqual(['a', 'b']))
   })
 
-  it('resolveAllIds() reads the current matches at call time', async () => {
-    storeMedia(store, [item('a', 'Alpha')])
-    const { result } = renderHook(() => useCollectionData())
-    await waitFor(() => expect(result.current.fetching).toBe(false))
+  it('refetches the snapshot when the search changes', async () => {
+    await storeLibraryMedia(lib, [{ id: 'a', title: 'Alpha love' }, { id: 'b', title: 'Bravo' }])
+    const { result, rerender } = render()
+    await waitFor(() => expect(result.current.ids).toEqual(['a', 'b']))
+    mockUiState.searchTerm = 'love'
+    rerender()
+    await waitFor(() => expect(result.current.ids).toEqual(['a']))
+  })
 
-    storeMedia(store, [item('b', 'Bravo')])
+  it('resolveAllIds() reads the current matches at call time', async () => {
+    await storeLibraryMedia(lib, [{ id: 'a', title: 'Alpha' }])
+    const { result } = render()
+    await waitFor(() => expect(result.current.fetching).toBe(false))
+    await storeLibraryMedia(lib, [{ id: 'b', title: 'Bravo' }])
     let allIds: string[] = []
     await act(async () => {
       allIds = await result.current.resolveAllIds()

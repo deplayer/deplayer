@@ -1,150 +1,40 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { describe, it, expect, beforeEach } from 'vitest'
+import { renderHook, waitFor } from '@testing-library/react'
+import { libraryWrapper, makeTestLibrary, storeLibraryMedia } from '../../../test-utils/library'
+import type { LibraryClient } from '../../library/client'
+import { useAlbumsCount, useArtistsCount, useAvailableGenres, useAvailableProviders, useAvailableTypes, useMediaCount } from './useMetadata'
 
-// Capture what useQuery returns
-const useQueryReturns: unknown[] = []
-let callIndex = 0
-const useQuery = vi.fn(() => {
-  const value = useQueryReturns[callIndex] ?? []
-  callIndex += 1
-  return value
+let lib: LibraryClient
+
+beforeEach(async () => {
+  lib = await makeTestLibrary()
+  await storeLibraryMedia(lib, [
+    { id: 'a', title: 'A', genres: ['Rock', 'Jazz'], stream: { subsonic: { service: 'subsonic', uris: [] }, jellyfin: { service: 'jellyfin', uris: [] } } },
+    { id: 'b', title: 'B', genres: ['Rock'], type: 'video', stream: { subsonic: { service: 'subsonic', uris: [] } }, artist: { id: 'x', name: 'X' }, album: { id: 'xa', name: 'XA' } },
+    { id: 'o', title: 'O', type: 'video', outside: true, stream: { octo: { service: 'octo', uris: [] } } },
+  ])
 })
 
-vi.mock('../store', () => ({
-  useAppStore: () => ({ useQuery }),
-}))
+const render = <T,>(hook: () => T) => renderHook(hook, { wrapper: libraryWrapper(lib) })
 
-import { useAvailableGenres, useAvailableProviders, useAvailableTypes } from './useMetadata'
-
-function setup(queries: unknown[]) {
-  useQueryReturns.length = 0
-  for (const q of queries) useQueryReturns.push(q)
-  callIndex = 0
-  useQuery.mockClear()
-}
-
-describe('useAvailableGenres', () => {
-  beforeEach(() => {
-    setup([])
+describe('metadata hooks over the library cache', () => {
+  it('useAvailableGenres lists distinct genres sorted', async () => {
+    const { result } = render(() => useAvailableGenres())
+    await waitFor(() => expect(result.current).toEqual(['Jazz', 'Rock']))
   })
 
-  it('returns sorted unique genres from query results', () => {
-    setup([
-      [{ value: 'Rock' }, { value: 'Jazz' }, { value: 'Pop' }],
-    ])
-
-    const { result } = renderHook(() => useAvailableGenres())
-
-    expect(result.current).toEqual(['Jazz', 'Pop', 'Rock'])
+  it('useAvailableProviders splits the CSV and skips outside tracks', async () => {
+    const { result } = render(() => useAvailableProviders())
+    await waitFor(() => expect(result.current).toEqual(['jellyfin', 'subsonic']))
   })
 
-  it('trims and filters empty genre values', () => {
-    setup([
-      [{ value: '  Rock  ' }, { value: 'Jazz' }, { value: '' }, { value: '  ' }],
-    ])
-
-    const { result } = renderHook(() => useAvailableGenres())
-
-    expect(result.current).toEqual(['Jazz', 'Rock'])
+  it('useAvailableTypes lists library types only', async () => {
+    const { result } = render(() => useAvailableTypes())
+    await waitFor(() => expect(result.current).toEqual(['audio', 'video']))
   })
 
-  it('handles empty results', () => {
-    setup([[]])
-
-    const { result } = renderHook(() => useAvailableGenres())
-
-    expect(result.current).toEqual([])
-  })
-
-  it('handles non-array results gracefully', () => {
-    setup([null])
-
-    const { result } = renderHook(() => useAvailableGenres())
-
-    expect(result.current).toEqual([])
-  })
-})
-
-describe('useAvailableProviders', () => {
-  beforeEach(() => {
-    setup([])
-  })
-
-  it('returns sorted unique providers from comma-separated values', () => {
-    setup([
-      [{ value: 'jellyfin,subsonic' }, { value: 'youtube' }, { value: 'jellyfin,spotify' }],
-    ])
-
-    const { result } = renderHook(() => useAvailableProviders())
-
-    expect(result.current).toEqual(['jellyfin', 'spotify', 'subsonic', 'youtube'])
-  })
-
-  it('handles empty results', () => {
-    setup([[]])
-
-    const { result } = renderHook(() => useAvailableProviders())
-
-    expect(result.current).toEqual([])
-  })
-
-  it('handles non-array results gracefully', () => {
-    setup([null])
-
-    const { result } = renderHook(() => useAvailableProviders())
-
-    expect(result.current).toEqual([])
-  })
-
-  it('trims whitespace from split values', () => {
-    setup([
-      [{ value: ' jellyfin , subsonic ' }, { value: '  youtube' }],
-    ])
-
-    const { result } = renderHook(() => useAvailableProviders())
-
-    expect(result.current).toEqual(['jellyfin', 'subsonic', 'youtube'])
-  })
-})
-
-describe('useAvailableTypes', () => {
-  beforeEach(() => {
-    setup([])
-  })
-
-  it('returns sorted unique media types', () => {
-    setup([
-      [{ value: 'video' }, { value: 'audio' }, { value: 'audio' }],
-    ])
-
-    const { result } = renderHook(() => useAvailableTypes())
-
-    expect(result.current).toEqual(['audio', 'video'])
-  })
-
-  it('trims type values', () => {
-    setup([
-      [{ value: ' audio ' }, { value: 'video' }],
-    ])
-
-    const { result } = renderHook(() => useAvailableTypes())
-
-    expect(result.current).toEqual(['audio', 'video'])
-  })
-
-  it('handles empty results', () => {
-    setup([[]])
-
-    const { result } = renderHook(() => useAvailableTypes())
-
-    expect(result.current).toEqual([])
-  })
-
-  it('handles non-array results gracefully', () => {
-    setup([null])
-
-    const { result } = renderHook(() => useAvailableTypes())
-
-    expect(result.current).toEqual([])
+  it('counts exclude outside tracks', async () => {
+    const { result } = render(() => [useMediaCount(), useArtistsCount(), useAlbumsCount()])
+    await waitFor(() => expect(result.current).toEqual([2, 2, 2]))
   })
 })

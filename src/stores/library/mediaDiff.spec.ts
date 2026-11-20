@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { partitionSyncBatch, type ExistingMediaRow } from './mediaDiff'
-import type { NormalizedMedia } from '../../../utils/normalizeMedia'
+import type { NormalizedMedia } from '../../utils/normalizeMedia'
 
 const makeItem = (overrides: Record<string, unknown> = {}): NormalizedMedia =>
   ({

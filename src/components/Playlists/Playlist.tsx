@@ -13,7 +13,7 @@ import { useAppStore } from '../../stores/livestore/store'
 import { addToQueueAction } from '../../stores/livestore/actions'
 import { deleteSmartPlaylistAction } from '../../stores/livestore/actions/smartPlaylists'
 import { useUIStore } from '../../stores/uiStore'
-import { parseFilter } from '../../stores/livestore/collection/filter'
+import { parseFilter } from '../../stores/library/collection'
 
 type Props = {
   playlist: {

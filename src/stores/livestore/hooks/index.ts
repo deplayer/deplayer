@@ -28,7 +28,6 @@ export {
   useAlbumById,
   useAlbumsByArtist,
   useAlbumIdsByArtist,
-  useSongsByAlbum,
   useSongsByAlbumForArtist,  // OPTIMIZED: Only fetches artist's songs
   useRecentAlbums,
 } from './useAlbums'

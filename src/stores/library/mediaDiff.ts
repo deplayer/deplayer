@@ -22,8 +22,8 @@
  * semantic change; comparing them would produce update churn, not updates.
  */
 
-import type { NormalizedMedia } from '../../../utils/normalizeMedia'
-import { normalizeGenres } from '../../../utils/genres'
+import type { NormalizedMedia } from '../../utils/normalizeMedia'
+import { normalizeGenres } from '../../utils/genres'
 
 /** Columns fetched by the committer's existence/drift SELECT. */
 export interface ExistingMediaRow {
@@ -50,7 +50,9 @@ const normalizeString = (value: string | null | undefined): string => value ?? '
 const itemDiffers = (item: NormalizedMedia, row: ExistingMediaRow): boolean => {
   const { media } = item
   if (media.type !== row.type) return true
-  if ((media.duration ?? null) !== row.duration) return true
+  // Stored as NULL when unknown (0): compare the stored form, or every
+  // duration-less track would re-sync as changed forever.
+  if ((media.duration || null) !== row.duration) return true
   if ((media.discNumber ?? null) !== row.discNumber) return true
   if (normalizeGenres(media.genres).join(',') !== normalizeString(row.genresFlat)) return true
   if (Object.keys(media.stream ?? {}).join(',') !== normalizeString(row.providersFlat)) return true

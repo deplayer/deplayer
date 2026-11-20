@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Filter } from './livestore/collection/filter'
+import type { Filter } from './library/collection'
 
 export type VisualsMode = 'off' | 'ambient' | 'panel'
 

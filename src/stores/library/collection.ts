@@ -1,11 +1,11 @@
 /**
- * Collection filter module.
+ * Collection filter module (Library cache SQL).
  *
  * Owns every match semantic for the collection list as SQL clauses, and
- * exposes two queries built from those clauses:
+ * builds two statements from those clauses:
  *
- * - `collectionCountQuery` — a live aggregate for the same clauses.
- * - `collectionAllIdsQuery` — the ordered id list. The Collection view
+ * - `collectionCountSql` — the count, re-run live on library writes.
+ * - `collectionAllIdsSql` — the ordered id list. The Collection view
  *   snapshots it (rows are fetched per visible block by id), and one-shot
  *   consumers (Play All, smart playlists) read it whole.
  *
@@ -16,10 +16,11 @@
  * - OR within a category, AND across categories.
  * - Genres match exactly via the indexed `media_genres` read model.
  * - Providers match exactly by token in the denormalized `providersFlat` CSV.
- * - Outside tracks are excluded unless the favorites filter is on.
+ * - Outside tracks are excluded unless the favorites filter is on; favorite
+ *   ids come from LiveStore and arrive here as binds.
  */
 
-import { queryDb, Schema } from '@livestore/livestore'
+import type { LibraryStatement } from './client'
 
 export interface Filter {
   genres: string[]
@@ -171,35 +172,24 @@ export const buildCollectionClauses = (
 }
 
 // ---------------------------------------------------------------------------
-// Queries — both share the clauses, so the count and ids cannot drift
+// Statements — both share the clauses, so the count and ids cannot drift
 // ---------------------------------------------------------------------------
-
-// Pass-through: decoding every row through Effect Schema costs ~350 ms cold
-// for a 63k-id library; parseIds validates the shape instead.
-const idRowsSchema = Schema.Array(Schema.Unknown)
-
-const countSchema = Schema.Array(Schema.Struct({ count: Schema.Number }))
 
 const fromSql = (c: CollectionClauses): string =>
   c.genreJoin ? 'FROM media m INNER JOIN media_genres mg ON mg.mediaId = m.id' : 'FROM media m'
 
 const whereSql = (c: CollectionClauses): string => (c.where.length > 0 ? ` WHERE ${c.where}` : '')
 
-/** Live count for the same clauses (DISTINCT when the genre join fans out). */
-export const collectionCountQuery = (c: CollectionClauses) =>
-  queryDb({
-    query:
-      `SELECT COUNT(${c.genreJoin ? 'DISTINCT ' : ''}m.id) AS count ${fromSql(c)}${whereSql(c)}`,
-    bindValues: c.bindValues,
-    schema: countSchema,
-  })
+/** Count for the clauses (DISTINCT when the genre join fans out); one row `{ count }`. */
+export const collectionCountSql = (c: CollectionClauses): LibraryStatement => ({
+  sql: `SELECT COUNT(${c.genreJoin ? 'DISTINCT ' : ''}m.id) AS count ${fromSql(c)}${whereSql(c)}`,
+  binds: c.bindValues,
+})
 
-/** All matching ids in title order, as raw rows; read them with `parseIds`. */
-export const collectionAllIdsQuery = (c: CollectionClauses) =>
-  queryDb({
-    query:
-      `SELECT ${c.genreJoin ? 'DISTINCT ' : ''}m.id AS id ${fromSql(c)}${whereSql(c)}` +
-      ` ORDER BY m.title ASC, m.id ASC`,
-    bindValues: c.bindValues,
-    schema: idRowsSchema,
-  })
+/** All matching ids in title order, as `{ id }` rows. */
+export const collectionAllIdsSql = (c: CollectionClauses): LibraryStatement => ({
+  sql:
+    `SELECT ${c.genreJoin ? 'DISTINCT ' : ''}m.id AS id ${fromSql(c)}${whereSql(c)}` +
+    ` ORDER BY m.title ASC, m.id ASC`,
+  binds: c.bindValues,
+})

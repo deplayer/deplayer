@@ -1,264 +1,72 @@
-import { useAppStore } from '../store'
-import { queryDb } from '@livestore/livestore'
-import { tables } from '../schema'
-import { NO_MATCH_ID } from '../query'
 import { useMemo } from 'react'
-import { rawToMediaRow } from '../transformMedia'
+import { useLibraryQuery, useMediaRows } from '../../library/hooks'
 import type { MediaRow } from '../../../types/media'
+import { usePlayCounts, withPlayCounts } from './usePlayCounts'
 
 type AlbumRecord = { id: string; name: string; artistId: string; artistName?: string; thumbnailUrl?: string; year?: number; createdAt: number; updatedAt: number; [key: string]: unknown }
 
 /**
- * Album Query Hooks
- * 
- * These hooks provide reactive access to album data from LiveStore.
- * They automatically update when the underlying data changes.
+ * Album Query Hooks — over the Library cache (CONTEXT.md). Empty until the
+ * first result lands, then live on library writes.
  */
 
-/**
- * Get all albums from the library
- * 
- * @example
- * ```tsx
- * const albums = useAlbums()
- * return <div>{albums.length} albums</div>
- * ```
- */
-export const useAlbums = () => {
-  const store = useAppStore()
-  return store.useQuery(
-    queryDb(
-      tables.albums
-        .select()
-        .orderBy('createdAt', 'desc')
-    )
-  )
-}
+const ALBUMS = ['albums'] as const
 
-/**
- * Get all albums as a map indexed by ID for fast lookups
- * 
- * @example
- * ```tsx
- * const albumsMap = useAlbumsMap()
- * const album = albumsMap[albumId]
- * ```
- */
-export const useAlbumsMap = () => {
+/** All albums, newest first. */
+export const useAlbums = (): AlbumRecord[] =>
+  useLibraryQuery<AlbumRecord>('SELECT * FROM albums ORDER BY createdAt DESC', [], ALBUMS).rows
+
+/** All albums keyed by id. */
+export const useAlbumsMap = (): Record<string, AlbumRecord> => {
   const albums = useAlbums()
-  
-  return useMemo(() => {
-    const map: Record<string, AlbumRecord> = {}
-    if (Array.isArray(albums)) {
-      albums.forEach((album: AlbumRecord) => {
-        map[album.id] = album
-      })
-    }
-    return map
-  }, [albums])
+  return useMemo(() => Object.fromEntries(albums.map((a) => [a.id, a])), [albums])
 }
 
-/**
- * Get a single album by ID
- * 
- * @example
- * ```tsx
- * const album = useAlbumById('album-123')
- * if (!album) return <div>Not found</div>
- * return <div>{album.name}</div>
- * ```
- */
-export const useAlbumById = (id: string | null | undefined) => {
-  const store = useAppStore()
-  const result = store.useQuery(
-    queryDb(
-      id 
-        ? tables.albums.select().where('id', '=', id).limit(1)
-        : tables.albums.select().where('id', '=', NO_MATCH_ID).limit(1) // Return empty if no id
-    )
-  )
-  return (result as AlbumRecord[])[0] || null
-}
+/** One album; null while loading or when absent. */
+export const useAlbumById = (id: string | null | undefined): AlbumRecord | null =>
+  useLibraryQuery<AlbumRecord>(id ? 'SELECT * FROM albums WHERE id = ? LIMIT 1' : null, id ? [id] : [], ALBUMS).rows[0] ?? null
 
-/**
- * Get all albums by artist ID
- * 
- * @example
- * ```tsx
- * const albums = useAlbumsByArtist('artist-123')
- * return <div>{albums.length} albums by this artist</div>
- * ```
- */
-export const useAlbumsByArtist = (artistId: string | null | undefined) => {
-  const store = useAppStore()
-  return store.useQuery(
-    queryDb(
-      artistId
-        ? tables.albums.select().where('artistId', '=', artistId).orderBy('year', 'desc')
-        : tables.albums.select().where('id', '=', NO_MATCH_ID) // Return empty if no artistId
-    )
-  )
-}
+/** An artist's albums, newest year first. */
+export const useAlbumsByArtist = (artistId: string | null | undefined): AlbumRecord[] =>
+  useLibraryQuery<AlbumRecord>(
+    artistId ? 'SELECT * FROM albums WHERE artistId = ? ORDER BY year DESC' : null,
+    artistId ? [artistId] : [],
+    ALBUMS,
+  ).rows
 
-/**
- * Get album IDs grouped by artist ID
- * Returns a map of artistId -> array of album IDs
- * Matches the Redux collection.albumsByArtist structure
- * 
- * @example
- * ```tsx
- * const albumsByArtist = useAlbumIdsByArtist()
- * const artistAlbums = albumsByArtist['artist-123'] // ['album-1', 'album-2', ...]
- * ```
- */
-export const useAlbumIdsByArtist = () => {
-  const store = useAppStore()
-  const albums = store.useQuery(
-    queryDb(
-      tables.albums
-        .select()
-        .orderBy('year', 'desc')
-    )
-  )
-  
+/** artistId → album ids (newest year first). */
+export const useAlbumIdsByArtist = (): Record<string, string[]> => {
+  const { rows } = useLibraryQuery<{ id: string; artistId: string }>('SELECT id, artistId FROM albums ORDER BY year DESC', [], ALBUMS)
   return useMemo(() => {
     const map: Record<string, string[]> = {}
-    if (Array.isArray(albums)) {
-      albums.forEach((album: AlbumRecord) => {
-        if (album.artistId) {
-          if (!map[album.artistId]) {
-            map[album.artistId] = []
-          }
-          map[album.artistId].push(album.id)
-        }
-      })
-    }
+    for (const album of rows) if (album.artistId) (map[album.artistId] ??= []).push(album.id)
     return map
-  }, [albums])
+  }, [rows])
 }
 
 /**
- * Get songs grouped by album ID
- * Returns a map of albumId -> array of song IDs
- * 
- * ⚠️ PERFORMANCE WARNING: This loads ALL media in the library.
- * @deprecated For artist views, use `useSongsByAlbumForArtist(artistId)` instead.
- * 
- * @example
- * ```tsx
- * const songsByAlbum = useSongsByAlbum()
- * const albumSongs = songsByAlbum['album-123'] // ['song-1', 'song-2', ...]
- * ```
- */
-export const useSongsByAlbum = () => {
-  const store = useAppStore()
-  const media = store.useQuery(
-    queryDb(
-      tables.media
-        .select('id', 'albumId')
-        .where('outside', '=', false)
-        .orderBy('track', 'asc')
-    )
-  )
-  
-  return useMemo(() => {
-    const map: Record<string, string[]> = {}
-    if (Array.isArray(media)) {
-      media.forEach((song: { id: string; albumId: string }) => {
-        if (song.albumId) {
-          if (!map[song.albumId]) {
-            map[song.albumId] = []
-          }
-          map[song.albumId].push(song.id)
-        }
-      })
-    }
-    return map
-  }, [media])
-}
-
-/**
- * OPTIMIZED: Get songs grouped by album ID for a specific artist
- * Only fetches media for the given artist, not the entire library.
- * 
- * Performance: O(artist's songs) instead of O(entire library)
- * 
- * @param artistId - Artist ID to fetch songs for
- * @returns Object with:
- *   - songsByAlbum: Map of albumId -> array of song IDs
- *   - mediaMap: Map of songId -> song object (only for this artist's songs)
- *   - allSongIds: Array of all song IDs for this artist
- * 
- * @example
- * ```tsx
- * const { songsByAlbum, mediaMap } = useSongsByAlbumForArtist('artist-123')
- * const albumSongs = songsByAlbum['album-123'] // ['song-1', 'song-2', ...]
- * const song = mediaMap['song-1'] // Flat MediaRow (artistName, albumName, parsed JSON fields)
- * ```
+ * Songs grouped by album for one artist: only that artist's library tracks
+ * are read. Play counts come from playback_history.
  */
 export const useSongsByAlbumForArtist = (artistId: string | null | undefined) => {
-  const store = useAppStore()
-  const media = store.useQuery(
-    queryDb(
-      artistId
-        ? tables.media
-            .select()
-            .where('artistId', '=', artistId)
-            .where('outside', '=', false)
-            .orderBy('track', 'asc')
-        : tables.media.select().where('id', '=', NO_MATCH_ID)
-    )
+  const rows = useMediaRows(
+    artistId ? 'SELECT * FROM media WHERE artistId = ? AND outside = 0 ORDER BY track' : null,
+    artistId ? [artistId] : [],
   )
-  
+  const counts = usePlayCounts()
   return useMemo(() => {
     const songsByAlbum: Record<string, string[]> = {}
     const mediaMap: Record<string, MediaRow> = {}
     const allSongIds: string[] = []
-
-    if (Array.isArray(media)) {
-      media.forEach((rawSong: Record<string, unknown>) => {
-        // Parse JSON fields (stream, cover, genres) into MediaRow.
-        const row = rawToMediaRow(rawSong)
-        if (!row) return
-
-        // Build mediaMap for quick lookups
-        mediaMap[row.id] = row
-        allSongIds.push(row.id)
-        
-        // Group by album
-        if (row.albumId) {
-          if (!songsByAlbum[row.albumId]) {
-            songsByAlbum[row.albumId] = []
-          }
-          songsByAlbum[row.albumId].push(row.id)
-        }
-      })
+    for (const row of withPlayCounts(rows, counts)) {
+      mediaMap[row.id] = row
+      allSongIds.push(row.id)
+      if (row.albumId) (songsByAlbum[row.albumId] ??= []).push(row.id)
     }
-    
     return { songsByAlbum, mediaMap, allSongIds }
-  }, [media])
+  }, [rows, counts])
 }
 
-/**
- * Get recently added albums
- * Returns albums sorted by creation date (most recent first)
- * 
- * @param limit - Number of albums to return (default 10)
- * 
- * @example
- * ```tsx
- * const recentAlbums = useRecentAlbums(20)
- * return <div>{recentAlbums.length} recent albums</div>
- * ```
- */
-export const useRecentAlbums = (limit = 10) => {
-  const store = useAppStore()
-  return store.useQuery(
-    queryDb(
-      tables.albums
-        .select()
-        .orderBy('createdAt', 'desc')
-        .limit(limit)
-    )
-  )
-}
+/** Recently added albums, newest first. */
+export const useRecentAlbums = (limit = 10): AlbumRecord[] =>
+  useLibraryQuery<AlbumRecord>('SELECT * FROM albums ORDER BY createdAt DESC LIMIT ?', [limit], ALBUMS).rows
