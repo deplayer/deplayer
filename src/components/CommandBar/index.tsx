@@ -360,7 +360,9 @@ function CommandBar({ togglePlaying, playNext, playPrev }: Props) {
     const filteredItems = filterItems(allAvailableItems, search)
 
     // Group items by type using the configuration
-    return Object.entries(GROUP_CONFIGS).flatMap(([key, config]) => {
+    return Object.entries(GROUP_CONFIGS)
+      .sort(([, a], [, b]) => a.priority - b.priority)
+      .flatMap(([key, config]) => {
         const items = config.filter ? config.filter(filteredItems) : []
         return items.length > 0 ? [{
           title: config.title,
@@ -368,11 +370,6 @@ function CommandBar({ togglePlaying, playNext, playPrev }: Props) {
           icon: config.icon,
           key
         }] : []
-    })
-      .sort((a, b) => {
-        const priorityA = GROUP_CONFIGS[a.key].priority
-        const priorityB = GROUP_CONFIGS[b.key].priority
-        return priorityA - priorityB
       })
   }, [search, commands, navigationItems, themeItems, searchResults, filterItems])
 

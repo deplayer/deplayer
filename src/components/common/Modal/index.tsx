@@ -39,10 +39,9 @@ const Modal = ({ isOpen, onClose, children, title, className }: Props) => {
           'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
         )
       ).filter((el) => el.offsetParent !== null)
-      if (focusable.length === 0) return
-
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
+      if (!first || !last) return
       if (e.shiftKey && document.activeElement === first) {
         e.preventDefault()
         last.focus()

@@ -148,14 +148,18 @@ class SpectrumVisualizer extends React.Component<Props> {
 
       for (let i = 0; i < this.props.meterCount; i++) {
         const value = array[i * step]
+        // Indices only grow, so once past the end of the data nothing is left to draw
+        if (value === undefined) break
         if (capYPositionArray.length < Math.round(this.props.meterCount)) {
           capYPositionArray.push(value)
         }
 
         const { meterWidth, gap, capHeight } = this.props
         ctx.fillStyle = this.props.capColor || '#FFF'
-        if (value < capYPositionArray[i]) {
-          const preValue = --capYPositionArray[i]
+        const cap = capYPositionArray[i] ?? value
+        if (value < cap) {
+          const preValue = cap - 1
+          capYPositionArray[i] = preValue
           const y = (270 - preValue) * cheight / 270
           ctx.fillRect(i * (meterWidth + gap), y, meterWidth, capHeight)
         } else {

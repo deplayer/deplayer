@@ -97,14 +97,16 @@ class PerformanceProfiler {
     }
     
     // Print marks timeline
-    if (this.marks.length > 0) {
+    const [firstMark] = this.marks
+    if (firstMark) {
       console.log('Timeline:')
-      const baseTime = this.marks[0].time
-      this.marks.forEach((m, i) => {
-        const relativeTime = m.time - baseTime
-        const delta = i > 0 ? m.time - this.marks[i - 1].time : 0
+      let previousTime = firstMark.time
+      for (const m of this.marks) {
+        const relativeTime = m.time - firstMark.time
+        const delta = m.time - previousTime
+        previousTime = m.time
         console.log(`  +${relativeTime.toFixed(2)}ms: ${m.name} (Δ${delta.toFixed(2)}ms)`)
-      })
+      }
     }
     
     console.groupEnd()

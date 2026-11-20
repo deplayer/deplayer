@@ -32,7 +32,7 @@ export class LibraryEngine {
           columns ??= this.sqlite3.column_names(stmt)
           const values = this.sqlite3.row(stmt)
           const row: LibraryRow = {}
-          for (let i = 0; i < columns.length; i++) row[columns[i]] = values[i] as SqlValue
+          columns.forEach((name, i) => { row[name] = values[i] as SqlValue })
           rows.push(row)
         }
       } finally {

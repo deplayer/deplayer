@@ -25,6 +25,6 @@ describe('play counts', () => {
     const counted = { id: 'b', playCount: 0 } as MediaRow
     const [same, updated] = withPlayCounts([row, counted], new Map([['b', 3]]))
     expect(same).toBe(row)
-    expect(updated.playCount).toBe(3)
+    expect(updated?.playCount).toBe(3)
   })
 })

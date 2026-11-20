@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { ConnectionCard } from './ConnectionCard'
 import providerRegistry from '../../services/settings/providers'
 import type { HealthCheckResult } from '../../types/providers'
+import { must } from '../../test-utils/must'
 
 beforeAll(() => {
   const root = document.createElement('div')
@@ -12,8 +13,8 @@ beforeAll(() => {
   document.body.appendChild(root)
 })
 
-const subsonicSchema = providerRegistry.subsonic
-const itunesSchema = providerRegistry.itunes
+const subsonicSchema = must(providerRegistry.subsonic, 'subsonic schema')
+const itunesSchema = must(providerRegistry.itunes, 'itunes schema')
 
 const baseConfig = {
   enabled: true,
@@ -167,7 +168,7 @@ describe('ConnectionCard — form behavior', () => {
     renderExpanded({ onTestConnection })
     // The Test connection button in the form footer
     const [testBtn] = screen.getAllByRole('button', { name: /testConnection/i })
-    await user.click(testBtn)
+    await user.click(must(testBtn, 'test button'))
     expect(onTestConnection).toHaveBeenCalledWith('subsonic', expect.objectContaining({ baseUrl: 'https://nav.example.com', user: 'genar' }))
   })
 

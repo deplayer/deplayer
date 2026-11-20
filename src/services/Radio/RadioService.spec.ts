@@ -4,6 +4,7 @@ import { makeTestLibrary, storeLibraryMedia, type TestTrack } from '../../test-u
 import type { LibraryClient } from '../../stores/library/client'
 import { normalizeMedia } from '../../utils/normalizeMedia'
 import { createTestMedia } from '../../test-utils/factories'
+import { must } from '../../test-utils/must'
 
 const song = (title: string, artist: string, outside = false) =>
   normalizeMedia({ title, artistName: artist, albumName: `${artist} LP`, genres: ['Rock'], outside, stream: {} })
@@ -20,10 +21,11 @@ describe('fetchRadioBatch', () => {
 
   it('uses the server radio: commits its tracks and returns the unused ones', async () => {
     const server = [song('One', 'X'), song('Two', 'Y', true), song('Three', 'Z')]
+    const [one, two, three] = server
     const d = deps({ similarFromServer: vi.fn().mockResolvedValue(server) })
-    const ids = await fetchRadioBatch(d, anchor, new Set([server[0].media.id]), 10)
-    expect(ids).toEqual([server[1].media.id, server[2].media.id])
-    expect(d.commitMedia).toHaveBeenCalledWith([server[1], server[2]])
+    const ids = await fetchRadioBatch(d, anchor, new Set([must(one).media.id]), 10)
+    expect(ids).toEqual([must(two).media.id, must(three).media.id])
+    expect(d.commitMedia).toHaveBeenCalledWith([two, three])
     expect(d.localCandidates).not.toHaveBeenCalled()
   })
 
@@ -38,9 +40,9 @@ describe('fetchRadioBatch', () => {
   })
 
   it('falls back to the library when every server suggestion was already played', async () => {
-    const server = [song('One', 'X')]
-    const d = deps({ similarFromServer: vi.fn().mockResolvedValue(server) })
-    expect(await fetchRadioBatch(d, anchor, new Set([server[0].media.id]), 10)).toEqual(['local1', 'local2'])
+    const one = song('One', 'X')
+    const d = deps({ similarFromServer: vi.fn().mockResolvedValue([one]) })
+    expect(await fetchRadioBatch(d, anchor, new Set([one.media.id]), 10)).toEqual(['local1', 'local2'])
   })
 
   it('never returns more than asked for', async () => {

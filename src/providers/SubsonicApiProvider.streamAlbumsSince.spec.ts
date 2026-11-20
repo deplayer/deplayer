@@ -69,7 +69,7 @@ describe('SubsonicApiProvider.streamAlbumsSince', () => {
     mockedAxios.get.mockResolvedValue({ data: { 'subsonic-response': { searchResult3: {} } } })
     const gen = provider.streamAlbumsSince!(null, { pageSize: 500, cursor: 1500 })
     while (!(await gen.next()).done) { /* drain */ }
-    expect(new URL(mockedAxios.get.mock.calls[0][0] as string).searchParams.get('songOffset')).toBe('1500')
+    expect(new URL(mockedAxios.get.mock.calls[0]?.[0] as string).searchParams.get('songOffset')).toBe('1500')
   })
 
   it('delta sync fetches album details at most 3 at a time', async () => {

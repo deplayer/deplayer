@@ -64,7 +64,7 @@ export function* fetchSongMetadata(action: { type: string; songId: string }): Ge
     )
     const storedLyrics = (yield call(() => liveStore.query(lyricsQuery))) as ReadonlyArray<{ lyricsText?: string | null }> | null
     
-    if (storedLyrics && storedLyrics.length > 0 && storedLyrics[0].lyricsText) {
+    if (storedLyrics?.[0]?.lyricsText) {
       logger.debug('Found lyrics in LiveStore')
       // Lyrics already exist, no need to dispatch anything - LiveStore hook will update automatically
       return

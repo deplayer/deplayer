@@ -128,7 +128,9 @@ describe('collection statements over a real library', () => {
   }
   const count = async (lib: LibraryClient, c: CollectionClauses) => {
     const s = collectionCountSql(c)
-    return (await lib.query<{ count: number }>(s.sql, s.binds))[0].count
+    const [row] = await lib.query<{ count: number }>(s.sql, s.binds)
+    if (!row) throw new Error('count query returned no row')
+    return row.count
   }
 
   it('orders by title then id and excludes Outside tracks', async () => {

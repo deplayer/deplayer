@@ -112,13 +112,16 @@ const Playlists = memo(() => {
   , [songsByGenre])
 
   const transformedSmartPlaylists = useMemo(() =>
-    smartPlaylists.map((playlist) => ({
-      _id: playlist.id,
-      id: playlist.id,
-      name: playlist.name,
-      trackIds: songsByGenre[playlist.filters.genres[0]] || [],
-      filters: playlist.filters
-    }))
+    smartPlaylists.map((playlist) => {
+      const genre = playlist.filters.genres[0]
+      return {
+        _id: playlist.id,
+        id: playlist.id,
+        name: playlist.name,
+        trackIds: (genre === undefined ? undefined : songsByGenre[genre]) ?? [],
+        filters: playlist.filters
+      }
+    })
   , [smartPlaylists, songsByGenre])
 
   // Hook order must not depend on whether the page has playlists: this call

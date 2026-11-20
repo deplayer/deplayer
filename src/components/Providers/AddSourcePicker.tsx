@@ -16,6 +16,7 @@ type TileProps = {
 
 const Tile = ({ providerKey, alreadyConfigured, onPick }: TileProps) => {
   const schema = providerRegistry[providerKey]
+  if (!schema) return null
   const disabled = alreadyConfigured && !schema.repeatable
   const onClick = () => { if (!disabled) onPick(providerKey) }
 

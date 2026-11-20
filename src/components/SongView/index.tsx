@@ -85,17 +85,20 @@ const SongView = ({ songId, loading, className = '', dispatch, playerPortal, pla
   // per interaction. Copy before sort: the old in-place sort mutated the
   // shared collection array on every render.
   const sameGenreSongs = React.useMemo(() => {
-    if (!genres.length || !songsByGenre[genres[0]]) return null
+    const genre = genres[0]
+    const genreSongs = genre === undefined ? undefined : songsByGenre[genre]
+    if (!genreSongs) return null
     // Deep interface: the sort/slice/lookup dance used to live here;
     // topSongsByPlayCount owns it now (and ties break deterministically).
-    return topSongsByPlayCount(songsByGenre[genres[0]], rows, MAX_LIST_ITEMS)
+    return topSongsByPlayCount(genreSongs, rows, MAX_LIST_ITEMS)
   }, [genres, songsByGenre, rows])
 
   const relatedAlbums = React.useMemo(() => {
-    if (!song?.artistId || !albumsByArtist?.[song.artistId]) return []
-    return albumsByArtist[song.artistId].reduce((acc: AlbumRow[], albumId: string): AlbumRow[] => {
-      if (!albums[albumId]) return acc
-      acc.push(albums[albumId])
+    const albumIds = song?.artistId ? albumsByArtist?.[song.artistId] : undefined
+    if (!albumIds) return []
+    return albumIds.reduce((acc: AlbumRow[], albumId: string): AlbumRow[] => {
+      const album = albums[albumId]
+      if (album) acc.push(album)
       return acc
     }, [])
   }, [song?.artistId, albumsByArtist, albums])

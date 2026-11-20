@@ -27,8 +27,8 @@ const RoomList = ({ peers, rooms, dispatch, onJoinRoom }: Props) => {
 
   // Auto-expand first room with peers when component mounts or rooms/peers change
   React.useEffect(() => {
-    if (rooms.length > 0) {
-      const firstRoom = rooms[0];
+    const firstRoom = rooms[0];
+    if (firstRoom) {
       const hasPeers = Object.keys(peers[firstRoom.id] || {}).length > 0;
       
       if (hasPeers) {

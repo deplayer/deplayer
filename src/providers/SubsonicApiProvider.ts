@@ -182,17 +182,19 @@ export default class SubsonicApiProvider implements IMusicProvider {
       const worker = async (): Promise<void> => {
         while (next < fresh.length) {
           const i = next++
+          const album = fresh[i]
+          if (!album) continue
           try {
             const detail = await axios.get(
               `${this.baseUrl}/rest/getAlbum.view?u=${this.user}&p=${this.password}` +
-              `&c=deplayer&v=1.16.1&f=json&id=${fresh[i].id}`,
+              `&c=deplayer&v=1.16.1&f=json&id=${album.id}`,
             )
             details[i] = {
               songs: detail.data['subsonic-response'].album?.song || [],
-              album: fresh[i],
+              album,
             }
           } catch (error) {
-            logger.error(`Error fetching songs for album ${fresh[i].id}:`, error)
+            logger.error(`Error fetching songs for album ${album.id}:`, error)
           }
         }
       }

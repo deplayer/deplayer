@@ -56,8 +56,9 @@ export async function supersedeOutsideTracks(store: LiveStore, library: LibraryC
       normalizeTrackTitle(row.title) === title &&
       [...providerSet(row.providersFlat)].some((p) => providers.has(p)),
     )
-    if (candidates.length !== 1) continue
-    store.commit(mediaEvents.outsideTrackSupersededUser({ outsideId: track.id, libraryId: candidates[0].id }))
+    const [match] = candidates
+    if (candidates.length !== 1 || !match) continue
+    store.commit(mediaEvents.outsideTrackSupersededUser({ outsideId: track.id, libraryId: match.id }))
     await supersedeOutside(library, track.id)
     superseded++
   }

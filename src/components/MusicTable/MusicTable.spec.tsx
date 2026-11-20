@@ -3,6 +3,7 @@ import { screen, within, cleanup, waitFor, act } from '@testing-library/react'
 import MusicTable from './MusicTable'
 import { renderWithProviders } from '../../test-utils/render'
 import { createTestMediaList } from '../../test-utils/factories'
+import { must } from '../../test-utils/must'
 import { createDefaultState } from '../../test-utils/store'
 import { useUIStore } from '../../stores/uiStore'
 import * as livestoreHooks from '../../stores/livestore/hooks'
@@ -46,12 +47,11 @@ describe('MusicTable', () => {
   const setup = (customProps = {}) => {
     const defaultState = createDefaultState()
     const mediaList = createTestMediaList(2)
+    const song1 = must(mediaList[0], 'song1')
+    const song2 = must(mediaList[1], 'song2')
     
     // Create mediaMap from test media
-    const mediaMap = {
-      'song1': mediaList[0],
-      'song2': mediaList[1]
-    }
+    const mediaMap = { song1, song2 }
     
     // Create mock queue
     const mockQueue = {
@@ -83,10 +83,7 @@ describe('MusicTable', () => {
       },
       collection: {
         ...defaultState.collection,
-        rows: {
-          song1: mediaList[0],
-          song2: mediaList[1]
-        }
+        rows: { song1, song2 }
       }
     }
 
@@ -122,7 +119,7 @@ describe('MusicTable', () => {
 
     // Check each row has the correct content
     rows.forEach((row, index) => {
-      const media = mediaList[index]
+      const media = must(mediaList[index], `media ${index}`)
       const withinRow = within(row)
       expect(withinRow.getByText(media.title)).toBeInTheDocument()
       expect(withinRow.getByText(media.artistName)).toBeInTheDocument()
@@ -193,8 +190,8 @@ describe('MusicTable', () => {
       })
 
       const [row1, row2] = screen.getAllByTestId('song-row')
-      expect(isHighlighted(row1)).toBe(false)
-      expect(isHighlighted(row2)).toBe(true)
+      expect(isHighlighted(must(row1))).toBe(false)
+      expect(isHighlighted(must(row2))).toBe(true)
     })
 
     it('moves the highlight when the active track changes', async () => {
@@ -203,7 +200,7 @@ describe('MusicTable', () => {
 
       await waitFor(() => {
         const [row1] = screen.getAllByTestId('song-row')
-        expect(isHighlighted(row1)).toBe(true)
+        expect(isHighlighted(must(row1))).toBe(true)
       })
 
       mockUseCurrent.mockReturnValue('song2')
@@ -211,8 +208,8 @@ describe('MusicTable', () => {
 
       await waitFor(() => {
         const [row1, row2] = screen.getAllByTestId('song-row')
-        expect(isHighlighted(row1)).toBe(false)
-        expect(isHighlighted(row2)).toBe(true)
+        expect(isHighlighted(must(row1))).toBe(false)
+        expect(isHighlighted(must(row2))).toBe(true)
       })
     })
 
@@ -265,7 +262,7 @@ describe('MusicTable', () => {
         scrollTo(0)
       })
 
-      expect(screen.getByText(mediaList[0].title)).toBeInTheDocument()
+      expect(screen.getByText(must(mediaList[0]).title)).toBeInTheDocument()
     })
 
     // Outside Chrome, react-virtualized caps the scrollable height at 1.5M px
@@ -278,7 +275,7 @@ describe('MusicTable', () => {
       const mediaList = createTestMediaList(20000)
       const mediaMap = Object.fromEntries(mediaList.map(m => [m.id, m]))
       const tableIds = mediaList.map(m => m.id)
-      vi.mocked(livestoreHooks.useMediaMapForIds).mockImplementation((ids) => Object.fromEntries(ids.map(id => [id, mediaMap[id]])))
+      vi.mocked(livestoreHooks.useMediaMapForIds).mockImplementation((ids) => Object.fromEntries(ids.map(id => [id, must(mediaMap[id], id)])))
       setup({ tableIds, mediaMap: withMediaMap ? mediaMap : undefined })
       const scrollTo = controlScrollTop(screen.getByRole('grid'))
 
@@ -286,7 +283,7 @@ describe('MusicTable', () => {
       act(() => scrollTo(300400))
 
       const tops = screen.getAllByTestId('song-row').map(row => parseFloat(row.style.top)).sort((a, b) => a - b)
-      const gaps = tops.slice(1).map((top, i) => top - tops[i])
+      const gaps = tops.slice(1).map((top, i) => top - must(tops[i]))
       expect(new Set(gaps)).toEqual(new Set([100]))
     })
   })

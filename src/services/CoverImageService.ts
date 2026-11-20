@@ -89,8 +89,8 @@ export class CoverImageService {
 
     // Check queue
     const idx = this.queue.findIndex(e => e.url === url)
-    if (idx !== -1) {
-      const entry = this.queue[idx]
+    const entry = this.queue[idx]
+    if (entry) {
       entry.consumers.delete(signal)
       if (entry.consumers.size === 0) {
         this.queue.splice(idx, 1)

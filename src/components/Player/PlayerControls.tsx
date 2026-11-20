@@ -207,6 +207,7 @@ class PlayerControls extends React.Component<Props, State> {
 
   onSeekChange = (value: number | number[]): void => {
     const seekValue = Array.isArray(value) ? value[0] : value;
+    if (seekValue === undefined) return
     // seekValue is in milliseconds, convert to seconds for the player
     const seekSeconds = seekValue / 1000;
     usePlaybackProgress.getState().setPlayed(seekSeconds)

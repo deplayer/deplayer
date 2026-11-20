@@ -271,10 +271,10 @@ const MusicTable = ({
     return (
       <SongRowItem
         key={key}
-        song={rowMedia[songId]}
+        song={songId === undefined ? undefined : rowMedia[songId]}
         queue={liveQueueRef.current}
         isCurrent={songId === currentSongId}
-        isFavorite={favoriteIds.has(songId)}
+        isFavorite={songId !== undefined && favoriteIds.has(songId)}
         style={style}
         slim={slim}
         mqlMatch={mqlMatch}

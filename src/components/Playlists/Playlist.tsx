@@ -89,7 +89,7 @@ const Playlist = memo(({ playlist, dispatch }: Props) => {
 
   const rowRenderer = useCallback(({ key, index, style }: { key: string, index: number, style: React.CSSProperties }) => {
     const songId = effectiveTrackIds[index]
-    const song = songsMediaMap[songId]
+    const song = songId === undefined ? undefined : songsMediaMap[songId]
     if (!song) return null
 
     return (

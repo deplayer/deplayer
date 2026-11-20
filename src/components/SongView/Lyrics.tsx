@@ -15,7 +15,7 @@ type Props = {
 
 const Lyrics = ({ onClose, songId, dispatch, isOpen, currentPlayingSongId }: Props) => {
   const lyricsData = useLyrics(songId)
-  const lyrics = lyricsData && lyricsData.length > 0 ? lyricsData[0].lyricsText : undefined
+  const lyrics = lyricsData?.[0]?.lyricsText
 
   // Fetch lyrics from the API when the modal opens and LiveStore has none
   useEffect(() => {

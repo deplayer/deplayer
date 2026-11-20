@@ -28,7 +28,7 @@ describe('mirrorHeart', () => {
     await addTrack(lib, 'lib', false)
     const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { 'subsonic-response': { status: 'ok' } } })
     await mirrorHeart('lib', true, lib)
-    expect(new URL(get.mock.calls[0][0] as string).pathname).toBe('/rest/star.view')
+    expect(new URL(get.mock.calls[0]?.[0] as string).pathname).toBe('/rest/star.view')
   })
 
   it('tells the user when an Outside track could not be requested', async () => {

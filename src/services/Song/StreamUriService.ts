@@ -109,11 +109,11 @@ export const getStreamUri = async (
 ): Promise<StreamSource> => {
   const entry = Object.values(song.stream)[providerNum];
 
-  if (!entry || !entry.service) {
+  const streamUri = entry?.uris[0]?.uri;
+
+  if (!entry || !entry.service || streamUri === undefined) {
     return { url: "", kind: "remote" };
   }
-
-  const streamUri = entry.uris[0].uri;
 
   if (entry.service === "filesystem") {
     return await handleFilesystem(streamUri);

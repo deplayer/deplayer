@@ -31,10 +31,11 @@ export default function ArtistView() {
 
   // Background image from first album's first song
   const backgroundImage = React.useMemo(() => {
-    if (albumsData?.length > 0) {
-      const firstAlbumSongs = songsByAlbum[albumsData[0].id]
-      if (firstAlbumSongs?.length > 0) {
-        return mediaMap[firstAlbumSongs[0]]?.cover?.fullUrl
+    const firstAlbum = albumsData?.[0]
+    if (firstAlbum) {
+      const firstSongId = songsByAlbum[firstAlbum.id]?.[0]
+      if (firstSongId) {
+        return mediaMap[firstSongId]?.cover?.fullUrl
       }
     }
     return undefined

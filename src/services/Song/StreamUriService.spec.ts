@@ -73,6 +73,14 @@ describe('getStreamUri', () => {
 
     expect(source.url).toBe('https://srv/stream?v=1.11.0&id=x')
   })
+
+  it('returns an empty remote source when the provider entry has no uris', async () => {
+    const media = { stream: { p1: { service: 'subsonic', uris: [] } } } as unknown as MediaRow
+
+    const source = await getStreamUri(media, 0)
+
+    expect(source).toEqual({ url: '', kind: 'remote' })
+  })
 })
 
 describe('releaseStreamSource', () => {

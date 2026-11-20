@@ -101,12 +101,13 @@ const Providers = () => {
         <div className="flex flex-col gap-3">
           {connections.instanceKeys.map(instanceKey => {
             const schema = providerSchemaOf(instanceKey)
-            if (!schema) return null
+            const config = connections.providers[instanceKey]
+            if (!schema || !config) return null
             return (
               <ConnectionCardConnected
                 key={instanceKey}
                 instanceKey={instanceKey}
-                config={connections.providers[instanceKey]}
+                config={config}
                 schema={schema}
                 onSave={connections.save}
                 onRemove={key => setRemoveTarget(key)}

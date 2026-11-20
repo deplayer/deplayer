@@ -8,7 +8,8 @@ class LanguageDetector {
     
     // Find first matching supported language
     for (const lang of browserLangs) {
-      const baseLang = lang.split('-')[0].toLowerCase();
+      const [baseLang] = lang.toLowerCase().split('-');
+      if (!baseLang) continue;
       if (SUPPORTED_LANGUAGES.includes(baseLang as SupportedLanguage)) {
         return baseLang as SupportedLanguage;
       }

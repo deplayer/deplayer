@@ -17,7 +17,7 @@ describe('subsonicApi', () => {
   it('subsonicGet sends credentials as JSON-format query params', async () => {
     const get = vi.spyOn(axios, 'get').mockResolvedValue(ok())
     await subsonicGet(endpoint, 'ping')
-    const url = new URL(get.mock.calls[0][0] as string)
+    const url = new URL(get.mock.calls[0]?.[0] as string)
     expect(url.pathname).toBe('/rest/ping.view')
     expect(Object.fromEntries(url.searchParams)).toMatchObject({ u: 'ana', p: 'pw', f: 'json' })
   })
@@ -64,6 +64,6 @@ describe('subsonicApi timeouts', () => {
   it('bounds every Subsonic request so a hung server falls back instead of stalling', async () => {
     const get = vi.spyOn(axios, 'get').mockResolvedValue(ok())
     await subsonicGet(endpoint, 'ping')
-    expect(get.mock.calls[0][1]).toMatchObject({ timeout: 5000 })
+    expect(get.mock.calls[0]?.[1]).toMatchObject({ timeout: 5000 })
   })
 })

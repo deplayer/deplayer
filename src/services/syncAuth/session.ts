@@ -14,11 +14,12 @@ const SESSION_KEY = 'deplayer-sync-session'
 /** Decode the base64url payload of a JWT (middle segment) as JSON. */
 const decodeJwtPayload = (token: string): Record<string, unknown> | null => {
   const parts = token.split('.')
-  if (parts.length !== 3) {
+  const payload = parts[1]
+  if (parts.length !== 3 || payload === undefined) {
     return null
   }
   try {
-    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const b64 = payload.replace(/-/g, '+').replace(/_/g, '/')
     const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
     return JSON.parse(atob(padded)) as Record<string, unknown>
   } catch {

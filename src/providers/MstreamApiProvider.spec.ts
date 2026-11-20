@@ -4,6 +4,7 @@ import MockAdapter from 'axios-mock-adapter'
 
 import exampleSongs from './mstreamExampleSongs.json'
 import MstreamApiProvider from './MstreamApiProvider'
+import { must } from '../test-utils/must'
 
 // Setting mock to default instance
 const mock = new MockAdapter(axios)
@@ -16,9 +17,10 @@ describe('MstreamApiProvider', () => {
   const mstreamRepo = new MstreamApiProvider({ baseUrl: '' }, '')
 
   it('should matchSearch against song', () => {
-    expect(mstreamRepo.matchSearch(exampleSongs[1], 'Commando 9MM')).toBe(true)
-    expect(mstreamRepo.matchSearch(exampleSongs[1], 'commando 9mm')).toBe(true)
-    expect(mstreamRepo.matchSearch(exampleSongs[0], 'Commando 9MM')).toBe(false)
+    const [first, second] = exampleSongs
+    expect(mstreamRepo.matchSearch(must(second), 'Commando 9MM')).toBe(true)
+    expect(mstreamRepo.matchSearch(must(second), 'commando 9mm')).toBe(true)
+    expect(mstreamRepo.matchSearch(must(first), 'Commando 9MM')).toBe(false)
   })
 
   it('should handle song search', async () => {

@@ -39,7 +39,11 @@ export class MediaFileService {
   private static async handleFilesystemMedia(
     media: MediaRow
   ): Promise<File | null> {
-    const streamUri = Object.values(media.stream)[0].uris[0].uri;
+    const streamUri = Object.values(media.stream)[0]?.uris[0]?.uri;
+    if (!streamUri) {
+      logger.error("No stream URI found for media", media);
+      return null;
+    }
     try {
       const handler = await get(streamUri);
 
@@ -60,7 +64,8 @@ export class MediaFileService {
   }
 
   private static async handleRemoteMedia(media: MediaRow): Promise<Blob | null> {
-    const streamUrl = sanitizeStreamUri(Object.values(media.stream)[0].uris[0].uri);
+    const streamUri = Object.values(media.stream)[0]?.uris[0]?.uri;
+    const streamUrl = streamUri ? sanitizeStreamUri(streamUri) : null;
     if (!streamUrl) {
       logger.error("No stream URL found for media", media);
       return null;

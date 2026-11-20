@@ -361,8 +361,10 @@ class VisualizerPanel extends React.Component<Props, PanelState> {
       do {
         index = Math.floor(Math.random() * keys.length)
       } while (index === this.lastPresetIndex && keys.length > 1)
+      const key = keys[index]
+      if (key === undefined) return
       this.lastPresetIndex = index
-      this.visualizer.loadPreset(presets[keys[index]], 0.3)
+      this.visualizer.loadPreset(presets[key], 0.3)
     } catch (err) {
       console.error('Error cycling preset:', err)
     }

@@ -50,11 +50,12 @@ describe('makeLocalOnlyBackend', () => {
 
     // A reboot loads the leader's persisted state db into the client session.
     const reopened = await openStore(baseDirectory)
-    const [{ count }] = reopened.query<{ count: number }[]>({
+    const [row] = reopened.query<{ count: number }[]>({
       query: 'SELECT count(*) AS count FROM __livestore_session_changeset',
       bindValues: {},
     })
     await reopened.shutdownPromise()
-    expect(count).toBeLessThanOrEqual(1)
+    if (!row) throw new Error('count query returned no row')
+    expect(row.count).toBeLessThanOrEqual(1)
   })
 })

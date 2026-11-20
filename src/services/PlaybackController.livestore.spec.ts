@@ -61,8 +61,10 @@ describe('PlaybackController step against a real LiveStore', () => {
       expect(fullScans).toEqual([])
 
       expect(startedId(next)).not.toBeNull()
-      expect(startedId(next)).not.toBe(first[0].currentTrackId)
-      expect(startedId(prev)).toBe(first[0].currentTrackId)
+      const firstTrackId = first[0]?.currentTrackId
+      expect(firstTrackId).toBeTruthy()
+      expect(startedId(next)).not.toBe(firstTrackId)
+      expect(startedId(prev)).toBe(firstTrackId)
     })
   }
 })

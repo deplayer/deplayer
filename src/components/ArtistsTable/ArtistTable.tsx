@@ -60,7 +60,8 @@ const ArtistTable = () => {
 
   const rowRenderer = (props: { index: number, key: string, style: React.CSSProperties }): React.ReactNode => {
     const artistId = tableIds[props.index]
-    const artist = artistsMap[artistId]
+    const artist = artistId ? artistsMap[artistId] : undefined
+    if (!artist) return null
 
     return (
       <ArtistRow
@@ -77,6 +78,7 @@ const ArtistTable = () => {
     if (!artistId) return null
     
     const artist = artistsMap[artistId]
+    if (!artist) return null
     return (
       <ArtistGridItem
         key={props.key}

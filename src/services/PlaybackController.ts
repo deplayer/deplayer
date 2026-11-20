@@ -122,7 +122,8 @@ export class PlaybackController {
   // -----------------------------------------------------------------------
 
   async playList(trackIds: readonly string[], startFromId?: string, options?: { shuffle?: boolean }): Promise<PlaybackResult> {
-    if (trackIds.length === 0) {
+    const [firstId] = trackIds
+    if (firstId === undefined) {
       return { status: 'idle', reason: 'empty-queue' }
     }
 
@@ -139,10 +140,10 @@ export class PlaybackController {
         // 3. Resolve target track
         const targetId = startFromId && trackIds.includes(startFromId)
           ? startFromId
-          : trackIds[0]
+          : firstId
 
         // If startFromId is not the first track, reposition
-        if (startFromId && startFromId !== trackIds[0] && trackIds.includes(startFromId)) {
+        if (startFromId && startFromId !== firstId && trackIds.includes(startFromId)) {
           await this.data.select(startFromId)
           if (!isCurrent()) return { status: 'idle', reason: SUPERSEDED }
         }

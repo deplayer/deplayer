@@ -40,11 +40,10 @@ const ArtistGridItem = ({ artist, songs, style }: Props) => {
 
   // PERF: Calculate which song we need for the cover (deterministic, not random)
   const coverSongId = useMemo(() => {
-    if (!albumsByArtist || albumsByArtist.length === 0) return undefined
     // Use first album instead of random to keep it stable and avoid re-renders
-    const firstAlbum = albumsByArtist[0]
-    const albumSongs = songsByAlbum[firstAlbum.id] || []
-    return albumSongs[0]
+    const firstAlbum = albumsByArtist?.[0]
+    if (!firstAlbum) return undefined
+    return songsByAlbum[firstAlbum.id]?.[0]
   }, [albumsByArtist, songsByAlbum])
   
   // PERF: Only load the ONE song we need for the cover (not entire library)

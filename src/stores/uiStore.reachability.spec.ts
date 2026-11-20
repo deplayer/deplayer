@@ -44,11 +44,12 @@ function parseStateFields(src: string): string[] {
   // Match the `type UIState = { ... }` block and extract `name:` keys.
   const match = src.match(/type\s+UIState\s*=\s*{([\s\S]*?)\n}/)
   if (!match) throw new Error('Could not locate UIState type block in uiStore.ts')
-  const body = match[1]
+  const body = match[1] ?? ''
   const fields: string[] = []
   for (const line of body.split('\n')) {
     const m = line.match(/^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*[?]?\s*:/)
-    if (m) fields.push(m[1])
+    const name = m?.[1]
+    if (name) fields.push(name)
   }
   return fields
 }

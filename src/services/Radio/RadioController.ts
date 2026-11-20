@@ -145,10 +145,14 @@ export class RadioController {
       // Drift with the listening: the latest radio track played anchors the next batch.
       const radioIds = new Set(queue.radio.trackIds)
       const playedRadio = ids.slice(0, position + 1).filter((id) => radioIds.has(id))
-      anchorId = playedRadio[playedRadio.length - 1] ?? queue.radio.trackIds[0]
+      const latest = playedRadio[playedRadio.length - 1] ?? queue.radio.trackIds[0]
+      if (!latest) return
+      anchorId = latest
     } else {
       if (!autoplayEnabled(settings) || position < ids.length - 1) return
-      anchorId = ids[position]
+      const playing = ids[position]
+      if (!playing) return
+      anchorId = playing
       const media = await readMedia(this.library(), anchorId)
       seed = { kind: 'track', id: anchorId, label: media?.title ?? anchorId }
     }
@@ -187,6 +191,6 @@ export class RadioController {
     const counts = readPlayCounts(store)
     const top = Math.max(...rows.map((r) => counts.get(r.id) ?? 0))
     const best = rows.filter((r) => (counts.get(r.id) ?? 0) === top)
-    return best[Math.floor(Math.random() * best.length)]
+    return best[Math.floor(Math.random() * best.length)] ?? null
   }
 }

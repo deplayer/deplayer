@@ -14,13 +14,13 @@ import type { State as RootState } from '../../reducers'
 // Extract ID from route path
 const extractIdFromPath = (pathname: string): { type: 'song' | 'artist' | 'album' | null, id: string | null } => {
   const songMatch = pathname.match(/\/song\/(.+)/)
-  if (songMatch) return { type: 'song', id: songMatch[1] }
+  if (songMatch) return { type: 'song', id: songMatch[1] ?? null }
 
   const artistMatch = pathname.match(/\/artist\/(.+)/)
-  if (artistMatch) return { type: 'artist', id: artistMatch[1] }
+  if (artistMatch) return { type: 'artist', id: artistMatch[1] ?? null }
 
   const albumMatch = pathname.match(/\/album\/(.+)/)
-  if (albumMatch) return { type: 'album', id: albumMatch[1] }
+  if (albumMatch) return { type: 'album', id: albumMatch[1] ?? null }
 
   return { type: null, id: null }
 }

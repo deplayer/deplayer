@@ -88,8 +88,10 @@ class ButterchurnVisualizer extends React.Component<Props> {
       do {
         index = Math.floor(Math.random() * keys.length)
       } while (index === this.lastPresetIndex && keys.length > 1)
+      const key = keys[index]
+      if (key === undefined) return
       this.lastPresetIndex = index
-      this.visualizer.loadPreset(presets[keys[index]], 0.3)  // blend=0.3 for smooth cross-fade
+      this.visualizer.loadPreset(presets[key], 0.3)  // blend=0.3 for smooth cross-fade
     } catch (err) {
       console.error('Error cycling preset:', err)
     }

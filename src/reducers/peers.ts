@@ -80,7 +80,16 @@ export default function peers(
           ...state.peers,
           [roomCode]: {
             ...(state.peers[roomCode] || {}),
-            [peerId]: { ...state.peers[roomCode]?.[peerId], username },
+            // The username can arrive before any status for this peer; seed the
+            // required fields with the same falsy values the partial entry had.
+            [peerId]: {
+              peerId,
+              roomCode,
+              isPlaying: false,
+              streaming: false,
+              ...state.peers[roomCode]?.[peerId],
+              username,
+            },
           },
         },
       };

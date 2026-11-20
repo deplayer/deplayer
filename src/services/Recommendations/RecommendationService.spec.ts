@@ -41,7 +41,7 @@ describe('RecommendationService', () => {
       limit: 10,
     })
     // Muse song id:3 shares 2 genres (rock + alternative) with highest playCount
-    expect(results[0].artistId).toBe('a2')
+    expect(results[0]?.artistId).toBe('a2')
   })
 
   it('should return empty array when no matching genres', () => {

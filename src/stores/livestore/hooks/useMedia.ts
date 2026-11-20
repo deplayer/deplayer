@@ -23,7 +23,7 @@ const MEDIA = ['media'] as const
 export const useMediaById = (id: string | null | undefined): MediaRow | null => {
   const rows = useMediaRows(id ? 'SELECT * FROM media WHERE id = ? LIMIT 1' : null, id ? [id] : [])
   const counts = usePlayCounts()
-  return useMemo(() => (rows[0] ? withPlayCounts(rows, counts)[0] : null), [rows, counts])
+  return useMemo(() => (rows[0] ? (withPlayCounts(rows, counts)[0] ?? null) : null), [rows, counts])
 }
 
 /** Library tracks by an artist, by title. */

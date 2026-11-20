@@ -43,8 +43,8 @@ describe('SubsonicApiProvider.mapSongs outside tracks', () => {
       { id: 'abc', title: 'Away', artist: 'A', album: 'B', isExternal: true },
       { id: 'lib', title: 'Home', artist: 'A', album: 'B', path: 'A/B/home.flac' },
     ])
-    expect(outside.media.outside).toBe(true)
-    expect(library.media.outside).toBe(false)
+    expect(outside?.media.outside).toBe(true)
+    expect(library?.media.outside).toBe(false)
   })
 })
 
@@ -95,7 +95,7 @@ describe('SubsonicApiProvider.getSimilarSongs2', () => {
     })
     const provider = new SubsonicApiProvider({ baseUrl: 'https://octo.example', user: 'u', password: 'p' }, 'subsonic')
     const songs = await provider.getSimilarSongs2('seed1', 25)
-    const url = new URL(get.mock.calls[0][0] as string)
+    const url = new URL(get.mock.calls[0]?.[0] as string)
     expect(url.pathname).toBe('/rest/getSimilarSongs2.view')
     expect(url.searchParams.get('id')).toBe('seed1')
     expect(url.searchParams.get('count')).toBe('25')
@@ -113,6 +113,6 @@ describe('SubsonicApiProvider.getSimilarSongs2 timeout', () => {
   it('bounds the radio request so the library fallback can take over', async () => {
     const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { 'subsonic-response': { status: 'ok', similarSongs2: {} } } })
     await new SubsonicApiProvider({ baseUrl: 'https://octo.example', user: 'u', password: 'p' }, 'subsonic').getSimilarSongs2('x', 5)
-    expect(get.mock.calls[0][1]).toMatchObject({ timeout: 10000 })
+    expect(get.mock.calls[0]?.[1]).toMatchObject({ timeout: 10000 })
   })
 })

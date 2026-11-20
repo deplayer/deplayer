@@ -296,10 +296,12 @@ const ContextualMenu = (props: MenuProps) => {
         setFocusedIndex((prev) => (prev - 1 + menuItems.length) % menuItems.length)
         break
       case 'Enter':
-      case ' ':
+      case ' ': {
         e.preventDefault()
-        executeMenuAction(menuItems[focusedIndex])
+        const focusedAction = menuItems[focusedIndex]
+        if (focusedAction) executeMenuAction(focusedAction)
         break
+      }
       case 'Home':
         e.preventDefault()
         setFocusedIndex(0)

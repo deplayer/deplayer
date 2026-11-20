@@ -78,7 +78,7 @@ describe('migrateLegacyStore', () => {
     legacy.commit(events.settingsUpdated({ id: 'default', settings: { providers: { subsonic: { enabled: true } }, app: {} } }))
     await migrateLegacyStore(deps(legacy))
     const [row] = g2.query(tables.settings.select('settings'))
-    expect(Object.keys(row.providers ?? {})).toEqual(['subsonic'])
+    expect(Object.keys(row?.providers ?? {})).toEqual(['subsonic'])
   })
 
   it('no legacy store returns nothing-to-migrate', async () => {

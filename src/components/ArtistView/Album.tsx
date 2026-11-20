@@ -114,6 +114,8 @@ const Album = React.memo((props: AlbumProps) => {
         .sort((a, b) => {
           const songA = mediaMap[a]
           const songB = mediaMap[b]
+          // Ids in the disc map were checked against mediaMap above
+          if (!songA || !songB) return 0
           // Sort by track number if available, otherwise by title
           if (songA.track && songB.track) {
             return songA.track - songB.track
@@ -124,6 +126,7 @@ const Album = React.memo((props: AlbumProps) => {
         })
         .map((songId) => {
           const songRow = mediaMap[songId]
+          if (!songRow) return null
           return (
             <SongRow
               mqlMatch={false}

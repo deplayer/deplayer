@@ -45,7 +45,7 @@ describe('genre hooks over the library cache', () => {
   it('useMediaByGenre matches the genre exactly and skips outside tracks', async () => {
     const { result } = renderHook(() => useMediaByGenre('Rock'), { wrapper: libraryWrapper(lib) })
     await waitFor(() => expect(result.current.map((m) => m.id)).toEqual(['r1', 'r2']))
-    expect(result.current[0].genres).toEqual(['Rock'])
+    expect(result.current[0]?.genres).toEqual(['Rock'])
   })
 
   it('useMediaByGenre returns [] without a genre', async () => {

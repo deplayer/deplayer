@@ -232,8 +232,8 @@ describe('resolveCurrentPlayingSongId', () => {
   it('binds the queue id positionally (object binds never reach the ?)', () => {
     const store = makeStore({ head: makeHead() })
     resolveCurrentPlayingSongId(() => store as unknown as LiveStore)
-    const queryArg = store.query.mock.calls[0][0] as { bindValues: unknown }
-    expect(queryArg.bindValues).toEqual(['default'])
+    const queryArg = store.query.mock.calls[0]?.[0] as { bindValues: unknown } | undefined
+    expect(queryArg?.bindValues).toEqual(['default'])
   })
 
   it('returns null when queue table is empty', () => {

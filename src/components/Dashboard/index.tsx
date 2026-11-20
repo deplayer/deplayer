@@ -30,7 +30,7 @@ const IMAGE_COMPONENTS: FunctionComponent<SVGProps<SVGSVGElement>>[] = [
   PhonophoneSvg
 ]
 
-const pickImage = () => IMAGE_COMPONENTS[Math.floor(Math.random() * IMAGE_COMPONENTS.length)]
+const pickImage = () => IMAGE_COMPONENTS[Math.floor(Math.random() * IMAGE_COMPONENTS.length)] ?? RecordPlayerSvg
 
 const RandomIllustration = () => {
   const ImageComponent = React.useMemo(() => pickImage(), [])

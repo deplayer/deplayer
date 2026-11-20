@@ -130,7 +130,8 @@ function upcomingRadioPositions(current: QueueState): number[] {
   const radioIds = new Set(current.radio.trackIds)
   const positions: number[] = []
   for (let i = playingOrderedPosition(current, ids) + 1; i < ids.length; i++) {
-    if (radioIds.has(ids[i])) positions.push(i)
+    const id = ids[i]
+    if (id !== undefined && radioIds.has(id)) positions.push(i)
   }
   return positions
 }
@@ -269,7 +270,7 @@ export function toggleShuffle(
     randomIds.length > 0
   ) {
     const currentTrackId = randomIds[current.currentPlaying]
-    const indexInOriginal = trackIds.indexOf(currentTrackId)
+    const indexInOriginal = currentTrackId === undefined ? -1 : trackIds.indexOf(currentTrackId)
     if (indexInOriginal !== -1) {
       newCurrentPlaying = indexInOriginal
     }

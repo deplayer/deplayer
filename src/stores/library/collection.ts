@@ -75,8 +75,8 @@ export const parseIds = (raw: unknown): string[] => {
       ids.push(r)
       continue
     }
-    if (r && typeof r === 'object' && 'id' in r && typeof (r as Record<string, unknown>).id === 'string') {
-      ids.push((r as Record<string, string>).id)
+    if (r && typeof r === 'object' && 'id' in r && typeof r.id === 'string') {
+      ids.push(r.id)
     }
   }
   return ids

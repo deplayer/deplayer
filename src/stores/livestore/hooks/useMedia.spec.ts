@@ -71,7 +71,7 @@ describe('media hooks over the library cache', () => {
     await storeLibraryMedia(lib, [{ id: 'm4', title: 'Four', stream: { local: { service: 'local', uris: [] } } }])
     const { result } = renderHook(() => useMediaMapForIds(['m1', 'm4', 'missing']), { wrapper: libraryWrapper(lib) })
     await waitFor(() => expect(Object.keys(result.current).sort()).toEqual(['m1', 'm4']))
-    expect(result.current.m4.stream).toEqual({ local: { service: 'local', uris: [] } })
+    expect(result.current.m4?.stream).toEqual({ local: { service: 'local', uris: [] } })
   })
 
   it('useMediaMapForIds fills in after a later write', async () => {

@@ -37,7 +37,7 @@ describe('applySyncPage', () => {
     expect((await lib.query<{ genre: string }>('SELECT genre FROM media_genres ORDER BY genre')).map((r) => r.genre)).toEqual(['Jazz', 'Rock'])
     const [row] = await lib.query<{ genresFlat: string; providersFlat: string; outside: number; stream: string }>('SELECT * FROM media')
     expect(row).toMatchObject({ genresFlat: 'Rock,Jazz', providersFlat: 'subsonic', outside: 0 })
-    expect(JSON.parse(row.stream)).toEqual(a.media.stream)
+    expect(JSON.parse(row?.stream ?? 'null')).toEqual(a.media.stream)
   })
 
   it('page and cursor commit together', async () => {
@@ -69,6 +69,7 @@ describe('applySyncPage', () => {
     expect(await ids(lib, 'SELECT id FROM artists')).toEqual([])
     expect(await applySyncPage(lib, [song('A')])).toEqual({ added: 0, updated: 1 })
     const [row] = await lib.query<{ outside: number; stream: string }>('SELECT outside, stream FROM media')
+    if (!row) throw new Error('missing media row')
     expect(row.outside).toBe(0)
     expect(JSON.parse(row.stream).subsonic.uris[0].uri).toBe('http://x/A')
     expect(await ids(lib, 'SELECT id FROM artists')).toHaveLength(1)
@@ -79,6 +80,7 @@ describe('applySyncPage', () => {
     await applySyncPage(lib, [song('A')])
     await applySyncPage(lib, [song('A', { outside: true, stream: { subsonic: { service: 'subsonic', uris: [{ uri: 'http://other' }] } } })])
     const [row] = await lib.query<{ outside: number; stream: string }>('SELECT outside, stream FROM media')
+    if (!row) throw new Error('missing media row')
     expect(row.outside).toBe(0)
     expect(JSON.parse(row.stream).subsonic.uris[0].uri).toBe('http://x/A')
   })

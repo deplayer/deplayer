@@ -90,7 +90,7 @@ export default (state: State = defaultState, action: CollectionAction = {}) => {
       const enabledProviders = Array.from(
         new Set(
           Object.keys(action.settings!.providers).filter(
-            (key) => action.settings!.providers[key].enabled
+            (key) => action.settings!.providers[key]?.enabled
           )
         )
       );
