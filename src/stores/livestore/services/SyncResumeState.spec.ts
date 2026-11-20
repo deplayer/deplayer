@@ -1,124 +1,112 @@
-import { describe, it, expect, vi } from 'vitest'
-import type { Mock } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { resumeFor, save } from './SyncResumeState'
 import type { SyncResume } from './SyncResumeState'
-
-interface FakeSyncStore {
-  query: Mock
-  commit: Mock
-}
-
-type Row = unknown[]
-
-// SQLite row shape: [lastSyncTimestamp, lastKnownCount, initialSyncCursor, initialSyncComplete, cursorPageSize]
-const rowValues = (over: Partial<SyncResume> = {}): Row => [
-  over.lastSyncTimestamp ?? '2026-07-01T00:00:00Z',
-  over.lastKnownCount ?? 100,
-  over.initialSyncCursor ?? 0,
-  (over.initialSyncComplete ?? false) ? 1 : 0,
-  over.cursorPageSize ?? 0,
-]
-
-// Fake store whose query selects by the bound row id (bindValues[1]).
-const makeStore = (rows: Record<string, Row[]> = {}): FakeSyncStore => ({
-  query: vi.fn(async ({ bindValues }: { bindValues: Record<number, string> }) => [
-    { values: rows[bindValues[1]] ?? [] },
-  ]),
-  commit: vi.fn(async () => undefined),
-})
+import { syncEvents } from '../events/sync'
+import { tables } from '../schema'
+import { makeTestStore, type TestLiveStore } from '../../../test-utils/liveStore'
 
 const SCAN = { scanning: false, count: 100, lastScan: '2026-07-01T00:00:00Z' }
 
-const commitJson = (store: FakeSyncStore): string =>
-  JSON.stringify(store.commit.mock.calls[0]?.[0]) ?? ''
+const resume = (over: Partial<SyncResume> = {}): SyncResume => ({
+  lastSyncTimestamp: '2026-07-01T00:00:00Z',
+  lastKnownCount: 100,
+  initialSyncCursor: 0,
+  initialSyncComplete: true,
+  cursorPageSize: 50,
+  ...over,
+})
+
+let store: TestLiveStore
+
+const seed = (id: string, over: Partial<SyncResume> = {}) =>
+  store.commit(syncEvents.syncStateUpdatedV2({ id, ...resume(over) }))
+
+const rowFor = (id: string) => store.query(tables.syncState.select().where('id', '=', id))[0]
+
+beforeEach(async () => {
+  store = await makeTestStore()
+})
+
+afterEach(async () => {
+  await store.shutdownPromise()
+})
 
 describe('resumeFor', () => {
-  it('returns null boundaries and commits nothing when no rows exist', async () => {
-    const store = makeStore()
-    const decision = await resumeFor(store as never, 'subsonic', SCAN, 50)
+  it('returns null boundaries and writes nothing when no rows exist', async () => {
+    const decision = await resumeFor(store, 'subsonic', SCAN, 50)
     expect(decision).toEqual({ since: null, cursor: null })
-    expect(store.commit).not.toHaveBeenCalled()
+    expect(rowFor('subsonic')).toBeUndefined()
+  })
+
+  it('resumes a completed sync as a delta from the stored scan', async () => {
+    seed('subsonic')
+    const decision = await resumeFor(store, 'subsonic', { ...SCAN, lastScan: '2026-07-02T00:00:00Z' }, 50)
+    expect(decision).toEqual({ since: '2026-07-01T00:00:00Z', cursor: 0 })
+  })
+
+  it('continues an unfinished walk as a whole-library walk at its cursor', async () => {
+    seed('subsonic', { initialSyncComplete: false, initialSyncCursor: 19000 })
+    const decision = await resumeFor(store, 'subsonic', SCAN, 50)
+    expect(decision).toEqual({ since: null, cursor: 19000 })
   })
 
   it('adopts the legacy default row once, under the provider key', async () => {
-    const store = makeStore({ default: [rowValues({ initialSyncCursor: 150 })] })
-    const decision = await resumeFor(store as never, 'subsonic', SCAN, 50)
+    seed('default', { initialSyncCursor: 150, cursorPageSize: 0 })
+    const decision = await resumeFor(store, 'subsonic', SCAN, 50)
 
-    // Adoption writes the legacy progress under the provider key.
-    expect(store.commit).toHaveBeenCalledTimes(1)
-    const json = commitJson(store)
-    expect(json).toContain('v2.SyncStateUpdated')
-    expect(json).toContain('"subsonic"')
-    expect(json).toContain('150')
-
+    expect(rowFor('subsonic')).toMatchObject({ initialSyncCursor: 150 })
     // Legacy rows have unknown geometry (0), so a positive cursor restarts the walk.
-    expect(decision.since).toBe('2026-07-01T00:00:00Z')
-    expect(decision.cursor).toBe(null)
+    expect(decision).toEqual({ since: '2026-07-01T00:00:00Z', cursor: null })
   })
 
   it('prefers the provider row over the legacy row', async () => {
-    const store = makeStore({
-      subsonic: [rowValues({ initialSyncCursor: 200, cursorPageSize: 50 })],
-      default: [rowValues({ initialSyncCursor: 999 })],
-    })
-    const decision = await resumeFor(store as never, 'subsonic', SCAN, 50)
-    expect(store.commit).not.toHaveBeenCalled()
+    seed('subsonic', { initialSyncCursor: 200 })
+    seed('default', { initialSyncCursor: 999 })
+    const decision = await resumeFor(store, 'subsonic', SCAN, 50)
     expect(decision).toEqual({ since: '2026-07-01T00:00:00Z', cursor: 200 })
   })
 
   it('resets the cursor but keeps since when cursor geometry changed', async () => {
-    const store = makeStore({ subsonic: [rowValues({ initialSyncCursor: 200, cursorPageSize: 100 })] })
-    const decision = await resumeFor(store as never, 'subsonic', SCAN, 50)
+    seed('subsonic', { initialSyncCursor: 200, cursorPageSize: 100 })
+    const decision = await resumeFor(store, 'subsonic', SCAN, 50)
     expect(decision).toEqual({ since: '2026-07-01T00:00:00Z', cursor: null })
   })
 
   it('resets both boundaries when the server row count dropped', async () => {
-    const store = makeStore({ subsonic: [rowValues({ lastKnownCount: 100, initialSyncCursor: 200, cursorPageSize: 50 })] })
-    const decision = await resumeFor(store as never, 'subsonic', { ...SCAN, count: 50 }, 50)
+    seed('subsonic', { initialSyncCursor: 200 })
+    const decision = await resumeFor(store, 'subsonic', { ...SCAN, count: 50 }, 50)
     expect(decision).toEqual({ since: null, cursor: null })
   })
 
   it('resets both boundaries when the server scan is older than the stored one', async () => {
-    const store = makeStore({ subsonic: [rowValues({ lastSyncTimestamp: '2026-07-02T00:00:00Z', cursorPageSize: 50 })] })
-    const decision = await resumeFor(store as never, 'subsonic', SCAN, 50)
+    seed('subsonic', { lastSyncTimestamp: '2026-07-02T00:00:00Z' })
+    const decision = await resumeFor(store, 'subsonic', SCAN, 50)
     expect(decision).toEqual({ since: null, cursor: null })
   })
 
   it('degrades to null boundaries when the store cannot be read', async () => {
-    const store = { query: vi.fn(async () => { throw new Error('db closed') }), commit: vi.fn() }
-    const decision = await resumeFor(store as never, 'subsonic', SCAN, 50)
+    const broken = { query: vi.fn(() => { throw new Error('db closed') }), commit: vi.fn() }
+    const decision = await resumeFor(broken as never, 'subsonic', SCAN, 50)
     expect(decision).toEqual({ since: null, cursor: null })
-    expect(store.commit).not.toHaveBeenCalled()
+    expect(broken.commit).not.toHaveBeenCalled()
   })
 })
 
 describe('save', () => {
-  it('writes the derived resume fields under the provider key', async () => {
-    const store = makeStore()
-    await save(store as never, 'jellyfin', {
-      scanStatus: SCAN,
-      cursor: null,
-      complete: true,
-      pageSize: 50,
+  it('round-trips through resumeFor', async () => {
+    await save(store, 'jellyfin', { scanStatus: SCAN, cursor: 42, complete: false, pageSize: 50 })
+    expect(rowFor('jellyfin')).toMatchObject({
+      lastSyncTimestamp: SCAN.lastScan,
+      lastKnownCount: SCAN.count,
+      initialSyncCursor: 42,
+      initialSyncComplete: false,
+      cursorPageSize: 50,
     })
-    expect(store.commit).toHaveBeenCalledTimes(1)
-    const json = commitJson(store)
-    expect(json).toContain('v2.SyncStateUpdated')
-    expect(json).toContain('"jellyfin"')
-    expect(json).toContain('2026-07-01T00:00:00Z')
-    expect(json).toContain('"cursorPageSize":50')
+    expect(await resumeFor(store, 'jellyfin', SCAN, 50)).toEqual({ since: null, cursor: 42 })
   })
 
-  it('stores the given cursor and completion flag', async () => {
-    const store = makeStore()
-    await save(store as never, 'jellyfin', {
-      scanStatus: SCAN,
-      cursor: 42,
-      complete: false,
-      pageSize: 50,
-    })
-    const json = commitJson(store)
-    expect(json).toContain('"initialSyncCursor":42')
-    expect(json).toContain('"initialSyncComplete":false')
+  it('stores a finished walk as cursor 0', async () => {
+    await save(store, 'jellyfin', { scanStatus: SCAN, cursor: null, complete: true, pageSize: 50 })
+    expect(await resumeFor(store, 'jellyfin', SCAN, 50)).toEqual({ since: SCAN.lastScan, cursor: 0 })
   })
 })

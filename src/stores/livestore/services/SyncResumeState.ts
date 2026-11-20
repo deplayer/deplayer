@@ -1,5 +1,6 @@
 import type { LiveStore } from '../accessor'
 import { syncEvents } from '../events/sync'
+import { tables } from '../schema'
 import type { ScanStatus } from '../../../providers/IMusicProvider'
 import { createLogger } from '../../../utils/logger'
 
@@ -43,26 +44,18 @@ export interface SaveInput {
 }
 
 const LEGACY_ROW_ID = 'default'
-const RESUME_COLUMNS = 'lastSyncTimestamp, lastKnownCount, initialSyncCursor, initialSyncComplete, cursorPageSize'
-
-function parseResumeRow(row: unknown[]): SyncResume {
-  return {
-    lastSyncTimestamp: row[0] as string,
-    lastKnownCount: row[1] as number,
-    initialSyncCursor: row[2] as number,
-    initialSyncComplete: row[3] === 1,
-    cursorPageSize: (row[4] as number) ?? 0,
-  }
-}
 
 async function readRow(liveStore: LiveStore, id: string): Promise<SyncResume | null> {
   try {
-    const result = await liveStore.query({
-      query: `SELECT ${RESUME_COLUMNS} FROM sync_state WHERE id = ?`,
-      bindValues: { 1: id },
-    })
-    const rows = (result as Array<{ values?: unknown[][] }>)?.[0]?.values || []
-    return rows.length > 0 ? parseResumeRow(rows[0]) : null
+    const [row] = await liveStore.query(tables.syncState.select().where('id', '=', id).limit(1))
+    if (!row) return null
+    return {
+      lastSyncTimestamp: row.lastSyncTimestamp,
+      lastKnownCount: row.lastKnownCount,
+      initialSyncCursor: row.initialSyncCursor,
+      initialSyncComplete: row.initialSyncComplete,
+      cursorPageSize: row.cursorPageSize,
+    }
   } catch (error) {
     logger.error(`Failed to read sync_state row '${id}'`, error)
     return null
@@ -115,6 +108,11 @@ export async function resumeFor(
     scanStatus.count < stored.lastKnownCount
   if (regressed) return { since: null, cursor: null }
 
+  // An unfinished walk resumes as a whole-library walk: its cursor is a song
+  // offset, and `lastSyncTimestamp` was already advanced by the first saved
+  // page, so passing it as `since` would reinterpret the cursor as an album
+  // offset in the delta walk and silently stop short.
+  const since = stored.initialSyncComplete ? stored.lastSyncTimestamp || null : null
   let cursor: number | null = stored.initialSyncCursor
   if (cursor > 0 && stored.cursorPageSize !== pageSize) {
     logger.debug(
@@ -122,7 +120,7 @@ export async function resumeFor(
     )
     cursor = null
   }
-  return { since: stored.lastSyncTimestamp || null, cursor }
+  return { since, cursor }
 }
 
 /**
