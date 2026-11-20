@@ -35,11 +35,22 @@ const persisted = async (store: { syncStatus(): { pendingCount: number } }) => {
   while (store.syncStatus().pendingCount > 0) await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+let inFlight: Promise<MigrationResult | 'already-done'> | null = null
+
 /**
  * Run the one-time generation-1 → library cache + generation-2 migration,
- * once per device. Idempotent: the marker is written only after success.
+ * once per device. Single-flight within a tab (StrictMode mounts the gate
+ * twice) and across tabs (Web Lock); the marker is written only after
+ * success, so a failed run retries on the next boot.
  */
-export async function runMigrationOnce(): Promise<MigrationResult | 'already-done'> {
+export function runMigrationOnce(): Promise<MigrationResult | 'already-done'> {
+  inFlight ??= navigator.locks
+    ? navigator.locks.request('deplayer-migration', migrate).then((result) => result)
+    : migrate()
+  return inFlight
+}
+
+async function migrate(): Promise<MigrationResult | 'already-done'> {
   if (localStorage.getItem(MIGRATION_MARKER) === String(STORE_GENERATION)) return 'already-done'
   const legacyId = resolveLegacyStoreId()
   const dir = legacyDirectory(legacyId)

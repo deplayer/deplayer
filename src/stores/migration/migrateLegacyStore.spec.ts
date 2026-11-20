@@ -66,16 +66,19 @@ describe('migrateLegacyStore', () => {
     // First run imported, then died before discarding the legacy store.
     const first = await seedLegacy()
     await migrateLegacyStore(deps(first, { discardLegacy: async () => undefined }))
-    expect(await migrateLegacyStore(deps(first))).toBe('skipped-remote-present')
+    expect(await migrateLegacyStore(deps(first))).toBe('migrated')
     expect(g2.query(tables.favorites.select('mediaId'))).toEqual(['m1'])
+    expect(g2.query(tables.playbackHistory.select('mediaId'))).toEqual(['m2'])
     expect(await lib.query('SELECT count(*) AS n FROM media')).toEqual([{ n: 2 }])
   })
 
-  it('signed-in with remote g2 events imports media only', async () => {
-    g2.commit(events.mediaPlayed({ id: 'elsewhere' }))
-    expect(await migrateLegacyStore(deps(await seedLegacy()))).toBe('skipped-remote-present')
-    expect(g2.query(tables.favorites.select('mediaId'))).toEqual([])
-    expect(await lib.query('SELECT count(*) AS n FROM media')).toEqual([{ n: 2 }])
+  it('legacy settings replace defaults an earlier failed boot wrote', async () => {
+    g2.commit(events.settingsUpdated({ id: 'default', settings: { providers: {}, app: {} } }))
+    const legacy = await seedLegacy()
+    legacy.commit(events.settingsUpdated({ id: 'default', settings: { providers: { subsonic: { enabled: true } }, app: {} } }))
+    await migrateLegacyStore(deps(legacy))
+    const [row] = g2.query(tables.settings.select('settings'))
+    expect(Object.keys(row.providers ?? {})).toEqual(['subsonic'])
   })
 
   it('no legacy store returns nothing-to-migrate', async () => {

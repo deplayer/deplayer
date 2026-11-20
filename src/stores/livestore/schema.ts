@@ -336,11 +336,14 @@ const materializers = State.SQLite.materializers(events, {
   },
 
   'v1.UserDataImported': (snapshot: UserDataSnapshot) => {
-    // Rows come from the legacy store's identically shaped tables.
+    // Rows come from the legacy store's identically shaped tables. Inserts
+    // ignore existing ids (reruns, other devices); settings overwrite, so
+    // defaults from an earlier boot cannot hide the user's Providers.
     const insert = (table: { insert: (row: never) => { onConflict: (col: 'id', mode: 'ignore') => unknown } }, rows: readonly Record<string, unknown>[]) =>
       rows.map((row) => table.insert(row as never).onConflict('id', 'ignore'))
     return [
-      ...insert(tables.settings, snapshot.settings),
+      ...snapshot.settings.map((row) =>
+        tables.settings.insert(row as never).onConflict('id', 'update', { settings: row.settings as SettingsData, updatedAt: Date.now() })),
       ...insert(tables.playlists, snapshot.playlists),
       ...insert(tables.playlistItems, snapshot.playlistItems),
       ...insert(tables.favorites, snapshot.favorites),

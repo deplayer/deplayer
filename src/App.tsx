@@ -13,6 +13,8 @@ import { StoreRegistry, StoreRegistryProvider } from '@livestore/react'
 import { AppStoreProvider, useAppStore } from './stores/livestore/store'
 import { LibraryProvider } from './stores/library/LibraryProvider'
 import MigrationGate from './components/MigrationGate'
+import { getLibrary } from './stores/library/instance'
+import type { LibraryClient } from './stores/library/client'
 import BrowserCompatibilityCheck from './components/BrowserCompatibilityCheck'
 import { ThemeProvider } from './contexts'
 
@@ -62,7 +64,9 @@ const AppContent = ({ playerPortal }: { playerPortal: portals.HtmlPortalNode }) 
     setLiveStoreInstance(liveStore)
     if (typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.MODE === 'test')) {
       // Exposed for Playwright e2e + devtools. Dev/test only.
-      (window as Window & { __liveStore?: typeof liveStore }).__liveStore = liveStore
+      const devWindow = window as Window & { __liveStore?: typeof liveStore; __library?: LibraryClient }
+      devWindow.__liveStore = liveStore
+      devWindow.__library = getLibrary()
     }
     
     // Now that LiveStore is ready, dispatch INITIALIZE action

@@ -1,7 +1,7 @@
 import type { Store } from '@livestore/livestore'
 import type { LibraryClient, LibraryStatement, LibraryTable } from '../library/client'
 import { tables as legacyTables, type schema as legacySchemaType } from '../livestore/legacy/schemaV9'
-import { events, tables, type schema as appSchema } from '../livestore/schema'
+import { events, type schema as appSchema } from '../livestore/schema'
 import type { UserDataSnapshot } from '../livestore/events/migration'
 import { createLogger } from '../../utils/logger'
 
@@ -18,7 +18,7 @@ const logger = createLogger({ namespace: 'migrateLegacyStore' })
 export type LegacyStore = Store<typeof legacySchemaType>
 type G2Store = Pick<Store<typeof appSchema>, 'query' | 'commit'>
 
-export type MigrationResult = 'migrated' | 'nothing-to-migrate' | 'skipped-remote-present'
+export type MigrationResult = 'migrated' | 'nothing-to-migrate'
 
 export interface MigrationDeps {
   library: LibraryClient
@@ -97,25 +97,20 @@ function readUserData(legacy: LegacyStore): UserDataSnapshot {
   }
 }
 
-/** True when the g2 store already holds user data (another device, or an earlier run). */
-const hasUserData = (g2: G2Store): boolean =>
-  [tables.settings, tables.playlists, tables.favorites, tables.playbackHistory, tables.queue, tables.smartPlaylists, tables.lyrics]
-    .some((table) => (g2.query(table.count() as never) as number) > 0)
-
 export async function migrateLegacyStore(deps: MigrationDeps): Promise<MigrationResult> {
   const legacy = await deps.openLegacy()
   if (!legacy) return 'nothing-to-migrate'
 
   const mediaRows = await copyLibrary(legacy, deps.library)
   const g2 = await deps.openG2()
-  let result: MigrationResult = 'migrated'
-  if (hasUserData(g2)) {
-    result = 'skipped-remote-present'
-  } else {
-    g2.commit(events.userDataImported(readUserData(legacy)))
-  }
-  logger.info(`Migrated ${mediaRows} media rows; user data: ${result}`)
+  // Idempotent: rows keep their ids and inserts ignore existing ones, so a
+  // rerun, or a second device importing the same synced history, adds no
+  // copies. Settings are the exception — the legacy row wins (see the
+  // materializer), so defaults written by an earlier failed boot cannot
+  // hide the user's Providers.
+  g2.commit(events.userDataImported(readUserData(legacy)))
+  logger.info(`Migrated ${mediaRows} media rows and the user data`)
   await deps.closeG2?.(g2)
   await deps.discardLegacy(legacy)
-  return result
+  return 'migrated'
 }
