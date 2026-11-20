@@ -182,6 +182,7 @@ describe('readQueue', () => {
       currentTrackId: null,
       shuffle: true,
       repeat: false,
+      radio: null,
     })
     expect(console.warn).toHaveBeenCalledWith(
       '[queue] randomOrder blob could not be decoded; using the ordered list',

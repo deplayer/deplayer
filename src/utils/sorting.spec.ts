@@ -21,7 +21,8 @@ const row = (id: string, playCount: number): MediaRow => ({
   shareUrl: null,
   filePath: null,
   genresFlat: '',
-  providersFlat: ''
+  providersFlat: '',
+  outside: false
 })
 
 describe('sortByPlayCount', () => {
