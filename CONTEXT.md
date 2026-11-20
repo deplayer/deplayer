@@ -19,9 +19,13 @@ The stored set of Provider instances and its mutations (save, remove, enable, ad
 A Provider implementing the optional streaming-sync members (`getScanStatus`, `streamAlbumsSince`), and therefore participating in background library sync.
 _Avoid_: syncable provider, sync backend
 
+**Library cache**:
+The Provider media library (`media`, `artists`, `albums`, `media_genres`, `sync_state`) in a plain SQLite/OPFS database (`stores/library`), outside LiveStore. It can be rebuilt from the Providers at any time, so it has no eventlog and is never replicated: each device syncs its own Providers. User data (playlists, hearts, history, queue, lyrics, settings) stays in LiveStore and refers to media by id.
+_Avoid_: collection store, media store
+
 **Sync resume state**:
-Per-Provider persisted progress of an incremental library sync: delta boundary, album-list cursor, cursor page geometry, completion flag. One `sync_state` row per Provider, owned by `SyncResumeState`.
-_Avoid_: sync state (unqualified), "default" row
+Per-Provider persisted progress of an incremental library sync: delta boundary, cursor, cursor page geometry, completion flag. One `sync_state` row per Provider in the **Library cache**, written in the same transaction as the page it follows (`applySyncPage`), so wiping the cache also restarts the sync.
+_Avoid_: sync state (unqualified)
 **Stream source**:
 A resolved play target (`{url, kind}`) returned by StreamUriService. Blob-kind sources pin a whole file in memory until released; remote sources need no release.
 _Avoid_: stream URI (unqualified), blob URL
@@ -31,14 +35,14 @@ The app's single deep module owning the playback queue domain: the ordered track
 _Avoid_: queue state (for the raw rows), Redux queue
 
 **Collection filter**:
-The canonical filter value for the Collection view (genres/types/artists/providers/favorites). Owned by the `collection/filter` module, which is the single owner of its match semantics (OR within a category, AND across categories, exact genre/provider matching, favorites requiring membership), expressed as one shared SQL clause set from which the window, count, and all-ids queries are all derived. Smart playlists persist a projection of it (no favorites field).
+The canonical filter value for the Collection view (genres/types/artists/providers/favorites). Owned by the `stores/library/collection` module, which is the single owner of its match semantics (OR within a category, AND across categories, exact genre/provider matching, favorites requiring membership), expressed as one shared SQL clause set over the **Library cache** from which the count and all-ids statements are derived. Favorite ids come from LiveStore as binds. Smart playlists persist a projection of it (no favorites field).
 _Avoid_: active filters (for the value object), filtered songs
 
 **Collection window**:
-The bounded, snapshot-semantics slice of the filtered collection the Collection view renders: refetched only on filter/search change or growth, never shifted by sync commits. The live count for the same clauses is a separate reactive query; Play All resolves the full id list as a one-shot query at click time.
+The ordered id snapshot of the filtered collection the Collection view renders, full length (rows load per visible block by id). Refetched on filter/search change and when the live count changes. Play All resolves the full id list as a one-shot query at click time.
 
 **Sync batch**:
-The unit a Streaming provider's page becomes when handed to BatchedMediaCommitter: partitioned against existing media rows into new / changed / unchanged. New ids commit as `MediaBulkAdded`, drifted rows as `MediaBulkUpdated`, unchanged rows commit nothing.
+The unit a Streaming provider's page becomes when handed to `applySyncPage`: partitioned against existing media rows into new / changed / unchanged and written to the **Library cache** with its **Sync resume state** in one transaction. Unchanged rows write nothing.
 _Avoid_: sync diff, upsert batch
 
 **Cursor geometry**:
@@ -71,7 +75,8 @@ _Avoid_: external song, preview (the playback, not the track)
 - A **Radio**'s upcoming tracks live in the **Playback queue**, marked as radio tracks, and can be removed, reordered or jumped to like any other; it tops itself up as they run low. Tracks queued with "play next" play before the remaining radio tracks
 - Replacing the **Playback queue** (playing an album, Play All, etc.) ends the current **Radio**; only **Autoplay** can start a new one, seeded from the new queue's last track
 - Provider search results that are **Outside tracks** are stored as such, never as library tracks; showing them in the search view is not yet part of the model
-- A **Sync resume state** is written only after its page committed (BatchedMediaCommitter flush success); a failed flush must leave the row untouched
+- A **Sync resume state** is written in the same library transaction as its page; a failed page write leaves the row untouched
+- Play counts are not stored on media rows: they are counted from LiveStore's `playback_history`
 - **Cursor geometry** is persisted alongside the cursor it describes
 - A **Stream source** of blob kind is released exactly when playback moves past it (PlaybackController), or when the SongView download list is replaced/unmounted
 - The **Playback queue** is read via `useQueue`/`readQueue`; the playback head resolves to the persisted `currentTrackId` column, falling back to a point read of the item at the active position in `queue_items`
@@ -86,8 +91,8 @@ _Avoid_: external song, preview (the playback, not the track)
 > **Dev:** "Provider B just enabled streaming sync — where does its first sync start?"
 > **Domain expert:** "At a null boundary: no **Sync resume state** row for B exists. A's cursor never leaks into B — each Provider resumes only from its own row."
 
-> **Dev:** "And the old `default` sync_state row?"
-> **Domain expert:** "Legacy single-row layout. It is adopted once by the first **Streaming provider** that reads it, then orphaned."
+> **Dev:** "Where do play counts come from?"
+> **Domain expert:** "From `playback_history` in LiveStore — one row per play. Media rows in the **Library cache** carry none."
 > **Dev:** "Which list does `currentPlaying` index into?"
 > **Domain expert:** "The active list of the **Playback queue**: `randomTrackIds` when shuffle is on, `trackIds` otherwise. The stored `currentTrackId` always wins when present."
 

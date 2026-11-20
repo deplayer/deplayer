@@ -1,16 +1,20 @@
 # LiveStore sync on Cloudflare (with passkey auth)
 
-Deplayer's data layer is [LiveStore](https://livestore.dev) (pinned at
-`0.4.0-dev.22` across all `@livestore/*` packages). Every app event is marked
-`Events.synced`, so the whole library/queue/settings state lives in a
-LiveStore eventlog. This document describes the multi-device sync backend:
-a Cloudflare Worker (`sync-worker/`) using the official
-`@livestore/sync-cf` package, with passkey (WebAuthn) authentication that
-issues a JWT the sync layer uses as an authorization token.
+Deplayer's user data — playlists, hearts, play history, the queue, lyrics and
+settings — lives in [LiveStore](https://livestore.dev) (`@livestore/*`
+0.4.0), every event marked `Events.synced`. The Provider media library does
+not: it is a **Library cache** (`src/stores/library`, plain SQLite on OPFS)
+that each device rebuilds from its own Providers, so it is never replicated.
+This document describes the multi-device sync backend: a Cloudflare Worker
+(`sync-worker/`) using the official `@livestore/sync-cf` package, with
+passkey (WebAuthn) authentication that issues a JWT the sync layer uses as an
+authorization token.
 
 Anonymous use (no account) is unchanged: the app keeps a local-only LiveStore
 per device. Creating a passkey account switches the store to a cloud-backed
-store named `user-<userId>`.
+store named `user-<userId>-g2` (generation 2, user data only). The worker
+also still accepts `user-<userId>`, the generation-1 store that held media
+events, for clients that have not migrated yet (`src/stores/migration`).
 
 ## Storage
 
@@ -213,9 +217,8 @@ resolves the setting itself.
   in LiveStore settings. They go to the *user's own* store only (token
   binding), but treat a passkey as full account access: anyone with the
   device/passkey can read them. There is no per-field exclusion today.
-- **Large batches:** mass imports fire one `mediaBulkAdded` event per
-  batch; a slow device re-pulls the whole batch on reconnect. Batching size
-  is a client-side concern (`src/stores/livestore`), not a backend limit.
+- **Library not synced:** each device walks its own Providers into its
+  Library cache; only user data (which refers to media by id) syncs.
 - **Dev-mode sync testing:** LiveStore computes a materializer "purity"
   hash in non-production environments and compares it when pulling events.
   Materializers that embed `Date.now()` (the app's do) produce a different
