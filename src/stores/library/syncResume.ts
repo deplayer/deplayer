@@ -1,5 +1,6 @@
 import type { ScanStatus } from '../../providers/IMusicProvider'
 import type { LibraryClient } from './client'
+import { bool, num, queryRows, rowOf, text } from './rows'
 
 /** Persisted resume facts for one provider (library `sync_state` row). */
 export interface SyncResume {
@@ -18,19 +19,22 @@ export interface ResumeDecision {
   cursor: number | null
 }
 
+const syncResumeRow = rowOf('sync_state', {
+  lastSyncTimestamp: text,
+  lastKnownCount: num,
+  initialSyncCursor: num,
+  initialSyncComplete: bool,
+  cursorPageSize: num,
+})
+
 export async function readResume(lib: LibraryClient, providerKey: string): Promise<SyncResume | null> {
-  const [row] = await lib.query<Record<string, string | number>>(
+  const [row] = await queryRows(
+    lib,
+    syncResumeRow,
     'SELECT lastSyncTimestamp, lastKnownCount, initialSyncCursor, initialSyncComplete, cursorPageSize FROM sync_state WHERE id = ?',
     [providerKey],
   )
-  if (!row) return null
-  return {
-    lastSyncTimestamp: String(row.lastSyncTimestamp ?? ''),
-    lastKnownCount: Number(row.lastKnownCount ?? 0),
-    initialSyncCursor: Number(row.initialSyncCursor ?? 0),
-    initialSyncComplete: Number(row.initialSyncComplete) === 1,
-    cursorPageSize: Number(row.cursorPageSize ?? 0),
-  }
+  return row ?? null
 }
 
 /**

@@ -3,6 +3,9 @@ import { makeTestLibrary } from '../../test-utils/library'
 import { normalizeMedia, type RawMediaInput } from '../../utils/normalizeMedia'
 import { applySyncPage, clearLibrary, removeMedia, supersedeOutside, type SyncCursor } from './writer'
 import type { LibraryClient } from './client'
+import { idRow, num, queryRows, rowOf, text } from './rows'
+
+const flagStreamRow = rowOf('flagStream', { outside: num, stream: text })
 
 const song = (title: string, over: RawMediaInput = {}) =>
   normalizeMedia({
@@ -24,7 +27,7 @@ const cursor = (over: Partial<SyncCursor> = {}): SyncCursor => ({
 })
 
 const ids = async (lib: LibraryClient, sql: string, binds: (string | number)[] = []) =>
-  (await lib.query<{ id: string }>(sql, binds)).map((r) => r.id)
+  (await queryRows(lib, idRow, sql, binds)).map((r) => r.id)
 
 describe('applySyncPage', () => {
   it('stores media with derived artists, albums and genres', async () => {
@@ -34,8 +37,8 @@ describe('applySyncPage', () => {
     expect(await ids(lib, 'SELECT id FROM media')).toEqual([a.media.id])
     expect(await ids(lib, 'SELECT id FROM artists')).toEqual([a.artist.id])
     expect(await ids(lib, 'SELECT id FROM albums')).toEqual([a.album.id])
-    expect((await lib.query<{ genre: string }>('SELECT genre FROM media_genres ORDER BY genre')).map((r) => r.genre)).toEqual(['Jazz', 'Rock'])
-    const [row] = await lib.query<{ genresFlat: string; providersFlat: string; outside: number; stream: string }>('SELECT * FROM media')
+    expect((await queryRows(lib, rowOf('genre', { genre: text }), 'SELECT genre FROM media_genres ORDER BY genre')).map((r) => r.genre)).toEqual(['Jazz', 'Rock'])
+    const [row] = await queryRows(lib, rowOf('media', { genresFlat: text, providersFlat: text, outside: num, stream: text }), 'SELECT * FROM media')
     expect(row).toMatchObject({ genresFlat: 'Rock,Jazz', providersFlat: 'subsonic', outside: 0 })
     expect(JSON.parse(row?.stream ?? 'null')).toEqual(a.media.stream)
   })
@@ -68,7 +71,7 @@ describe('applySyncPage', () => {
     await applySyncPage(lib, [outside])
     expect(await ids(lib, 'SELECT id FROM artists')).toEqual([])
     expect(await applySyncPage(lib, [song('A')])).toEqual({ added: 0, updated: 1 })
-    const [row] = await lib.query<{ outside: number; stream: string }>('SELECT outside, stream FROM media')
+    const [row] = await queryRows(lib, flagStreamRow, 'SELECT outside, stream FROM media')
     if (!row) throw new Error('missing media row')
     expect(row.outside).toBe(0)
     expect(JSON.parse(row.stream).subsonic.uris[0].uri).toBe('http://x/A')
@@ -79,7 +82,7 @@ describe('applySyncPage', () => {
     const lib = await makeTestLibrary()
     await applySyncPage(lib, [song('A')])
     await applySyncPage(lib, [song('A', { outside: true, stream: { subsonic: { service: 'subsonic', uris: [{ uri: 'http://other' }] } } })])
-    const [row] = await lib.query<{ outside: number; stream: string }>('SELECT outside, stream FROM media')
+    const [row] = await queryRows(lib, flagStreamRow, 'SELECT outside, stream FROM media')
     if (!row) throw new Error('missing media row')
     expect(row.outside).toBe(0)
     expect(JSON.parse(row.stream).subsonic.uris[0].uri).toBe('http://x/A')

@@ -1,20 +1,26 @@
 import { useMemo } from 'react'
 import { useLibraryQuery, useMediaRows } from '../../library/hooks'
+import { albumRow, rowOf, text, type RowOf } from '../../library/rows'
 import type { MediaRow } from '../../../types/media'
 import { usePlayCounts, withPlayCounts } from './usePlayCounts'
 
-type AlbumRecord = { id: string; name: string; artistId: string; artistName?: string; thumbnailUrl?: string; year?: number; createdAt: number; updatedAt: number; [key: string]: unknown }
+export type AlbumRecord = RowOf<typeof albumRow>
 
 /**
  * Album Query Hooks — over the Library cache (CONTEXT.md). Empty until the
  * first result lands, then live on library writes.
  */
 
-const ALBUMS = ['albums'] as const
+const ALBUMS = ['albums', 'artists'] as const
+
+/** Album columns plus the artist's name (NULL when the artist row is missing). */
+const ALBUM_SELECT = 'SELECT al.*, ar.name AS artistName FROM albums al LEFT JOIN artists ar ON ar.id = al.artistId'
+
+const albumArtistRow = rowOf('album artist', { id: text, artistId: text })
 
 /** All albums, newest first. */
 export const useAlbums = (): AlbumRecord[] =>
-  useLibraryQuery<AlbumRecord>('SELECT * FROM albums ORDER BY createdAt DESC', [], ALBUMS).rows
+  useLibraryQuery(albumRow, `${ALBUM_SELECT} ORDER BY al.createdAt DESC`, [], ALBUMS).rows
 
 /** All albums keyed by id. */
 export const useAlbumsMap = (): Record<string, AlbumRecord> => {
@@ -24,19 +30,20 @@ export const useAlbumsMap = (): Record<string, AlbumRecord> => {
 
 /** One album; null while loading or when absent. */
 export const useAlbumById = (id: string | null | undefined): AlbumRecord | null =>
-  useLibraryQuery<AlbumRecord>(id ? 'SELECT * FROM albums WHERE id = ? LIMIT 1' : null, id ? [id] : [], ALBUMS).rows[0] ?? null
+  useLibraryQuery(albumRow, id ? `${ALBUM_SELECT} WHERE al.id = ? LIMIT 1` : null, id ? [id] : [], ALBUMS).rows[0] ?? null
 
 /** An artist's albums, newest year first. */
 export const useAlbumsByArtist = (artistId: string | null | undefined): AlbumRecord[] =>
-  useLibraryQuery<AlbumRecord>(
-    artistId ? 'SELECT * FROM albums WHERE artistId = ? ORDER BY year DESC' : null,
+  useLibraryQuery(
+    albumRow,
+    artistId ? `${ALBUM_SELECT} WHERE al.artistId = ? ORDER BY al.year DESC` : null,
     artistId ? [artistId] : [],
     ALBUMS,
   ).rows
 
 /** artistId → album ids (newest year first). */
 export const useAlbumIdsByArtist = (): Record<string, string[]> => {
-  const { rows } = useLibraryQuery<{ id: string; artistId: string }>('SELECT id, artistId FROM albums ORDER BY year DESC', [], ALBUMS)
+  const { rows } = useLibraryQuery(albumArtistRow, 'SELECT id, artistId FROM albums ORDER BY year DESC', [], ['albums'])
   return useMemo(() => {
     const map: Record<string, string[]> = {}
     for (const album of rows) if (album.artistId) (map[album.artistId] ??= []).push(album.id)
@@ -69,4 +76,4 @@ export const useSongsByAlbumForArtist = (artistId: string | null | undefined) =>
 
 /** Recently added albums, newest first. */
 export const useRecentAlbums = (limit = 10): AlbumRecord[] =>
-  useLibraryQuery<AlbumRecord>('SELECT * FROM albums ORDER BY createdAt DESC LIMIT ?', [limit], ALBUMS).rows
+  useLibraryQuery(albumRow, `${ALBUM_SELECT} ORDER BY al.createdAt DESC LIMIT ?`, [limit], ALBUMS).rows

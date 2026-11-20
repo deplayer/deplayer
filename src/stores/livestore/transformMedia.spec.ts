@@ -1,77 +1,46 @@
 import { describe, it, expect } from 'vitest'
-import { rawToMediaRow } from './transformMedia'
+import { mediaFromCells, type MediaCells } from './transformMedia'
 
-describe('rawToMediaRow', () => {
-  it('parses a full media row with JSON fields as strings', () => {
-    const raw = {
-      id: 'm1', title: 'Song', artistId: 'a1', artistName: 'Artist',
-      albumId: 'al1', albumName: 'Album', type: 'audio', duration: 200000,
-      stream: JSON.stringify({ spotify: { uri: 'x' } }),
-      cover: JSON.stringify({ thumbnailUrl: 'https://img.jpg' }),
-      genresFlat: 'rock,punk',
-    }
-    const row = rawToMediaRow(raw)
-    expect(row).not.toBeNull()
-    expect(row!.stream).toEqual({ spotify: { uri: 'x' } })
-    expect(row!.cover).toEqual({ thumbnailUrl: 'https://img.jpg' })
-    // The display list is derived from the comma-joined column.
-    expect(row!.genres).toEqual(['rock', 'punk'])
+const cells = (over: Partial<MediaCells> = {}): MediaCells => ({
+  id: 'm1', title: 'Song', artistId: 'a1', albumId: 'al1', type: 'audio',
+  duration: 200000, track: 3, discNumber: null,
+  stream: JSON.stringify({ subsonic: { service: 'subsonic', uris: [{ uri: 'http://x/1' }] } }),
+  cover: JSON.stringify({ thumbnailUrl: 'http://t', fullUrl: 'http://f' }),
+  externalId: null, shareUrl: null, filePath: null,
+  artistName: 'Artist', albumName: 'Album', genresFlat: 'rock,punk', providersFlat: 'subsonic',
+  outside: false, createdAt: 0, updatedAt: 0,
+  ...over,
+})
+
+describe('mediaFromCells', () => {
+  it('parses the JSON columns and derives genres', () => {
+    const row = mediaFromCells(cells())
+    expect(row.stream).toEqual({ subsonic: { service: 'subsonic', uris: [{ uri: 'http://x/1' }] } })
+    expect(row.cover).toEqual({ thumbnailUrl: 'http://t', fullUrl: 'http://f' })
+    expect(row.genres).toEqual(['rock', 'punk'])
+    expect(row.playCount).toBe(0)
   })
 
-  it('handles already-parsed JSON fields (idempotent)', () => {
-    const raw = {
-      id: 'm1', title: 'Song', artistId: 'a1', artistName: 'Artist',
-      albumId: 'al1', albumName: 'Album', type: 'audio', duration: 200000,
-      stream: { spotify: {} }, cover: null, genresFlat: '',
-    }
-    const row = rawToMediaRow(raw)
-    expect(row!.stream).toEqual({ spotify: {} })
-    expect(row!.genres).toEqual([])
+  it('reads an unknown (NULL) duration as 0', () => {
+    expect(mediaFromCells(cells({ duration: null })).duration).toBe(0)
   })
 
-  it('derives genres from genresFlat, trimming entries and dropping empties', () => {
-    expect(rawToMediaRow({ id: 'm1', genresFlat: ' rock , ,punk ' })!.genres).toEqual(['rock', 'punk'])
+  it('drops malformed stream entries and keeps valid ones', () => {
+    const stream = JSON.stringify({
+      ok: { service: 'subsonic', uris: [{ uri: 'http://ok' }] },
+      noUris: { service: 'x' },
+      badUri: { service: 'y', uris: [{ uri: 42 }] },
+    })
+    expect(mediaFromCells(cells({ stream })).stream).toEqual({ ok: { service: 'subsonic', uris: [{ uri: 'http://ok' }] } })
   })
 
-  it('returns no genres when genresFlat is missing or not a string', () => {
-    expect(rawToMediaRow({ id: 'm1' })!.genres).toEqual([])
-    expect(rawToMediaRow({ id: 'm1', genresFlat: null })!.genres).toEqual([])
+  it('reads unparseable JSON as no stream and no cover', () => {
+    const row = mediaFromCells(cells({ stream: 'not-json', cover: 'broken' }))
+    expect(row.stream).toEqual({})
+    expect(row.cover).toBeNull()
   })
 
-  it('returns null for null input', () => {
-    expect(rawToMediaRow(null)).toBeNull()
-    expect(rawToMediaRow(undefined)).toBeNull()
-  })
-
-  it('returns null for non-object input', () => {
-    expect(rawToMediaRow(42)).toBeNull()
-    expect(rawToMediaRow('song')).toBeNull()
-    expect(rawToMediaRow(true)).toBeNull()
-    expect(rawToMediaRow([])).toBeNull()
-  })
-
-  it('handles malformed JSON gracefully', () => {
-    const raw = {
-      id: 'm1', title: 'Song', artistId: '', artistName: '',
-      albumId: '', albumName: '', type: 'audio', duration: 0,
-      stream: 'not-json', cover: 'broken', genresFlat: '',
-    }
-    const row = rawToMediaRow(raw)
-    expect(row!.stream).toEqual({})
-    expect(row!.cover).toBeNull()
-    expect(row!.genres).toEqual([])
-  })
-
-  it('does not build nested artist/album objects', () => {
-    const raw = {
-      id: 'm1', title: 'Song', artistId: 'a1', artistName: 'The Band',
-      albumId: 'al1', albumName: 'Great Album', type: 'audio', duration: 100,
-      stream: {}, cover: null, genresFlat: '',
-    }
-    const row = rawToMediaRow(raw)!
-    expect(row.artistId).toBe('a1')
-    expect(row.artistName).toBe('The Band')
-    expect('artist' in row).toBe(false)
-    expect('album' in row).toBe(false)
+  it('reads a cover missing a url as no cover', () => {
+    expect(mediaFromCells(cells({ cover: JSON.stringify({ thumbnailUrl: 'http://t' }) })).cover).toBeNull()
   })
 })

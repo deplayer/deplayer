@@ -7,6 +7,7 @@
 
 import type { LiveStore } from '../../stores/livestore/accessor'
 import type { LibraryClient } from '../../stores/library/client'
+import { idRow, queryRows, rowOf, text, type RowOf } from '../../stores/library/rows'
 import { getLibrary } from '../../stores/library/instance'
 import { applySyncPage } from '../../stores/library/writer'
 import type { SettingsShape } from '../settings/shape'
@@ -62,18 +63,19 @@ export async function fetchRadioBatch(
   return deps.localCandidates(anchor, used, count)
 }
 
-type IdRow = { id: string; artistId?: string }
+const trackArtistRow = rowOf('radio candidate', { id: text, artistId: text })
+type TrackArtist = RowOf<typeof trackArtistRow>
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',')
 
 /** Keep at most PER_ARTIST tracks per artist, in order. */
-const capPerArtist = (rows: readonly IdRow[]): string[] => {
+const capPerArtist = (rows: readonly TrackArtist[]): string[] => {
   const seen = new Map<string, number>()
   const ids: string[] = []
   for (const row of rows) {
-    const n = seen.get(row.artistId ?? '') ?? 0
+    const n = seen.get(row.artistId) ?? 0
     if (n >= PER_ARTIST) continue
-    seen.set(row.artistId ?? '', n + 1)
+    seen.set(row.artistId, n + 1)
     ids.push(row.id)
   }
   return ids
@@ -92,7 +94,7 @@ export async function localRadioCandidates(
   count: number,
   similarArtistNames: readonly string[],
 ): Promise<string[]> {
-  const query = (sql: string, binds: readonly (string | number)[]) => library.query<IdRow>(sql, binds)
+  const query = (sql: string, binds: readonly (string | number)[]) => queryRows(library, trackArtistRow, sql, binds)
   const pool = count * 3
 
   const bySimilarArtists = similarArtistNames.length === 0 ? [] : capPerArtist(await query(
@@ -106,11 +108,13 @@ export async function localRadioCandidates(
      GROUP BY m.id ORDER BY COUNT(*) DESC, RANDOM() LIMIT ?`,
     [anchor.artistId, ...genres, pool],
   ))
-  const bySameArtist = (await query(
+  const bySameArtist = (await queryRows(
+    library,
+    idRow,
     'SELECT id FROM media WHERE outside = 0 AND artistId = ? ORDER BY RANDOM() LIMIT ?',
     [anchor.artistId, PER_ARTIST + 1],
   )).map((row) => row.id)
-  const anything = (await query('SELECT id FROM media WHERE outside = 0 ORDER BY RANDOM() LIMIT ?', [pool])).map((row) => row.id)
+  const anything = (await queryRows(library, idRow, 'SELECT id FROM media WHERE outside = 0 ORDER BY RANDOM() LIMIT ?', [pool])).map((row) => row.id)
 
   const picked: string[] = []
   const used = new Set(exclude).add(anchor.id)

@@ -1,9 +1,19 @@
 import { useMemo } from 'react'
 import { getLocalRecommendations } from '../../../services/Recommendations/RecommendationService'
 import { useLibraryQuery } from '../../library/hooks'
+import { nullable, rowOf, text } from '../../library/rows'
+import { parseCover } from '../transformMedia'
+import { parseGenresCsv } from '../../../utils/genres'
 import { usePlayCounts } from './usePlayCounts'
 
-type Candidate = { id: string; title: string; artistId: string; artistName: string; genresFlat: string; cover: unknown }
+const candidateRow = rowOf('recommendation candidate', {
+  id: text,
+  title: text,
+  artistId: text,
+  artistName: text,
+  genresFlat: text,
+  cover: nullable(text),
+})
 
 /** Candidate pool size: the most played tracks of other artists. */
 const POOL = 200
@@ -30,7 +40,8 @@ export const useRecommendations = (
     () => [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, POOL).map(([id]) => id),
     [counts],
   )
-  const { rows } = useLibraryQuery<Candidate>(
+  const { rows } = useLibraryQuery(
+    candidateRow,
     artistId
       ? `SELECT id, title, artistId, artistName, genresFlat, cover FROM media
          WHERE artistId <> ? AND outside = 0
@@ -44,9 +55,13 @@ export const useRecommendations = (
   return useMemo(() => {
     if (!artistId || !genres.length) return []
     const library = rows.map((item) => ({
-      ...item,
+      id: item.id,
+      title: item.title,
+      artistId: item.artistId,
+      artistName: item.artistName,
+      cover: parseCover(item.cover),
       playCount: counts.get(item.id) ?? 0,
-      genres: item.genresFlat ? item.genresFlat.split(',').map((g) => g.trim()) : [],
+      genres: parseGenresCsv(item.genresFlat),
     }))
     return getLocalRecommendations({ sourceArtistId: artistId, sourceGenres: genres, library, limit })
   }, [artistId, genres, rows, counts, limit])

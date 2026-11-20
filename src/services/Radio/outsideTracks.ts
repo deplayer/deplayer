@@ -11,6 +11,7 @@ import type { LiveStore } from '../../stores/livestore/accessor'
 import { mediaEvents } from '../../stores/livestore/events/media'
 import type { LibraryClient } from '../../stores/library/client'
 import { removeMedia, supersedeOutside } from '../../stores/library/writer'
+import { idRow, queryRows, rowOf, text } from '../../stores/library/rows'
 
 /** Title key for matching copies: no case, punctuation or featured artists. */
 export function normalizeTrackTitle(title: string): string {
@@ -23,7 +24,7 @@ export function normalizeTrackTitle(title: string): string {
 
 const normalizeArtist = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
-type Row = { id: string; title: string; artistName: string; providersFlat: string }
+const trackRow = rowOf('outside match', { id: text, title: text, artistName: text, providersFlat: text })
 
 const providerSet = (flat: string) => new Set(flat.split(',').filter(Boolean))
 
@@ -39,7 +40,9 @@ export async function supersedeOutsideTracks(store: LiveStore, library: LibraryC
   // The playing track is left for the next track change: superseding it
   // would delete the row the player and views are showing.
   const playing = ids(store, 'SELECT currentTrackId AS id FROM queue WHERE currentTrackId IS NOT NULL')
-  const outside = await library.query<Row>(
+  const outside = await queryRows(
+    library,
+    trackRow,
     `SELECT id, title, artistName, providersFlat FROM media WHERE outside = 1
      AND id NOT IN (${playing.map(() => '?').join(',') || "''"})`,
     playing,
@@ -48,7 +51,9 @@ export async function supersedeOutsideTracks(store: LiveStore, library: LibraryC
   for (const track of outside) {
     const title = normalizeTrackTitle(track.title)
     const providers = providerSet(track.providersFlat)
-    const candidates = (await library.query<Row>(
+    const candidates = (await queryRows(
+      library,
+      trackRow,
       'SELECT id, title, artistName, providersFlat FROM media WHERE outside = 0 AND LOWER(artistName) = LOWER(?)',
       [track.artistName],
     )).filter((row) =>
@@ -71,7 +76,7 @@ export async function pruneOutsideTracks(store: LiveStore, library: LibraryClien
     ...ids(store, 'SELECT DISTINCT trackId AS id FROM queue_items'),
     ...ids(store, 'SELECT mediaId AS id FROM favorites'),
   ])
-  const stale = (await library.query<{ id: string }>('SELECT id FROM media WHERE outside = 1'))
+  const stale = (await queryRows(library, idRow, 'SELECT id FROM media WHERE outside = 1'))
     .map((row) => row.id)
     .filter((id) => !referenced.has(id))
   await removeMedia(library, stale)

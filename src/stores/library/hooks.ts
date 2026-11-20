@@ -1,8 +1,9 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { LibraryClient, LibraryTable, SqlValue } from './client'
 import { LibraryContext } from './context'
-import { rawToMediaRow } from '../livestore/transformMedia'
+import { mediaFromCells } from '../livestore/transformMedia'
 import type { MediaRow } from '../../types/media'
+import { decodeRows, mediaCellsRow, type RowDecoder } from './rows'
 
 export const useLibrary = (): LibraryClient => {
   const client = useContext(LibraryContext)
@@ -16,15 +17,17 @@ export interface LibraryQueryResult<T> {
   loading: boolean
 }
 
-const IDLE = { rows: [], loading: false }
+const IDLE: LibraryQueryResult<never> = { rows: [], loading: false }
 
 /**
  * Live library query: re-runs when one of `tables` is written. Keeps the
  * previous rows while a refetch is in flight (no flicker), drops responses
  * for a query that has since changed, and coalesces bursts of change
- * notifications into one refetch. `sql === null` is idle.
+ * notifications into one refetch. `sql === null` is idle. Rows are decoded
+ * with `decoder`; rows that don't fit it are dropped.
  */
 export function useLibraryQuery<T>(
+  decoder: RowDecoder<T>,
   sql: string | null,
   binds: readonly SqlValue[],
   tables: readonly LibraryTable[],
@@ -33,8 +36,8 @@ export function useLibraryQuery<T>(
   const key = sql === null ? null : `${sql}\u0000${JSON.stringify(binds)}`
   const [state, setState] = useState<{ key: string | null; rows: T[]; loading: boolean }>({ key: null, rows: [], loading: sql !== null })
   // Latest inputs for the effect, which keys on `key` and `tables` only.
-  const input = useRef({ sql, binds })
-  input.current = { sql, binds }
+  const input = useRef({ decoder, sql, binds })
+  input.current = { decoder, sql, binds }
   const tablesKey = tables.join(',')
 
   useEffect(() => {
@@ -42,11 +45,11 @@ export function useLibraryQuery<T>(
     let cancelled = false
     let queued = false
     const run = () => {
-      const { sql: text, binds: values } = input.current
+      const { decoder: decode, sql: text, binds: values } = input.current
       if (text === null) return
-      client.query<T>(text, values).then(
+      client.query(text, values).then(
         (rows) => {
-          if (!cancelled) setState({ key, rows, loading: false })
+          if (!cancelled) setState({ key, rows: decodeRows(decode, rows), loading: false })
         },
         () => {
           if (!cancelled) setState((prev) => ({ ...prev, key, loading: false }))
@@ -69,13 +72,13 @@ export function useLibraryQuery<T>(
     }
   }, [client, key, tablesKey])
 
-  return key === null ? (IDLE as LibraryQueryResult<T>) : { rows: state.rows, loading: state.loading }
+  return key === null ? IDLE : { rows: state.rows, loading: state.loading }
 }
 
 const MEDIA_ONLY: readonly LibraryTable[] = ['media']
 
 /** Media rows for a library query (JSON columns parsed), live on `media` writes. */
 export function useMediaRows(sql: string | null, binds: readonly SqlValue[]): MediaRow[] {
-  const { rows } = useLibraryQuery<Record<string, unknown>>(sql, binds, MEDIA_ONLY)
-  return useMemo(() => rows.flatMap((r) => rawToMediaRow(r) ?? []), [rows])
+  const { rows } = useLibraryQuery(mediaCellsRow, sql, binds, MEDIA_ONLY)
+  return useMemo(() => rows.map(mediaFromCells), [rows])
 }

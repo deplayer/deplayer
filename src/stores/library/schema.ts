@@ -3,9 +3,9 @@
  *
  * The Provider media library lives here, outside LiveStore: it is a cache
  * that can be rebuilt from the Providers at any time, so it has no eventlog
- * and does not replicate across devices. Column storage matches the old
- * LiveStore tables (JSON as text, booleans as 0/1) so `rawToMediaRow` reads
- * both.
+ * and does not replicate across devices. JSON is stored as text and
+ * booleans as 0/1; reads decode rows with the decoders in `rows.ts`, which
+ * must match the columns below.
  *
  * Bumping LIBRARY_SCHEMA_VERSION drops and recreates every table (sync_state
  * included), which makes the next Provider sync start from scratch.

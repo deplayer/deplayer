@@ -8,9 +8,8 @@ import * as types from '../../constants/ActionTypes'
 import type { LiveStore } from '../../stores/livestore/accessor'
 import type { LibraryClient } from '../../stores/library/client'
 import { getLibrary } from '../../stores/library/instance'
-import { readMedia } from '../../stores/library/reads'
+import { readMedia, readMediaRows } from '../../stores/library/reads'
 import { readPlayCounts } from '../../stores/livestore/hooks/usePlayCounts'
-import { rawToMediaRow } from '../../stores/livestore/transformMedia'
 import {
   extendRadioAction,
   parseIds,
@@ -182,10 +181,10 @@ export class RadioController {
     const lib = this.library()
     if (seed.kind === 'track') return readMedia(lib, seed.id)
     if (seed.kind === 'album') {
-      const [row] = await lib.query('SELECT * FROM media WHERE outside = 0 AND albumId = ? ORDER BY discNumber, track, title LIMIT 1', [seed.id])
-      return rawToMediaRow(row)
+      const [row] = await readMediaRows(lib, 'SELECT * FROM media WHERE outside = 0 AND albumId = ? ORDER BY discNumber, track, title LIMIT 1', [seed.id])
+      return row ?? null
     }
-    const rows = (await lib.query('SELECT * FROM media WHERE outside = 0 AND artistId = ?', [seed.id])).flatMap((r) => rawToMediaRow(r) ?? [])
+    const rows = await readMediaRows(lib, 'SELECT * FROM media WHERE outside = 0 AND artistId = ?', [seed.id])
     if (rows.length === 0) return null
     // Most played by playback_history; ties broken at random.
     const counts = readPlayCounts(store)

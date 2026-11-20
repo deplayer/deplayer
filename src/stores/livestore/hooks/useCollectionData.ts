@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useUIStore } from '../../uiStore'
 import { useFavoriteIds } from './useFavorites'
-import { buildCollectionClauses, collectionAllIdsSql, collectionCountSql, parseIds } from '../../library/collection'
+import { buildCollectionClauses, collectionAllIdsSql, collectionCountSql } from '../../library/collection'
 import { useLibrary, useLibraryQuery } from '../../library/hooks'
+import { countRow, idRow, queryRows } from '../../library/rows'
 import { createLogger } from '../../../utils/logger'
 
 const logger = createLogger({ namespace: 'useCollectionData' })
@@ -52,8 +53,8 @@ export const useCollectionData = (): CollectionData => {
   const countStatement = useMemo(() => collectionCountSql(clauses), [clauses])
   const allIdsStatement = useMemo(() => collectionAllIdsSql(clauses), [clauses])
 
-  const countRows = useLibraryQuery<{ count: number }>(countStatement.sql, countStatement.binds ?? [], COUNTED_TABLES)
-  const count = countRows.loading ? undefined : Number(countRows.rows[0]?.count ?? 0)
+  const countRows = useLibraryQuery(countRow, countStatement.sql, countStatement.binds ?? [], COUNTED_TABLES)
+  const count = countRows.loading ? undefined : (countRows.rows[0]?.n ?? 0)
 
   const [ids, setIds] = useState<string[]>([])
   const [fetching, setFetching] = useState(true)
@@ -63,10 +64,10 @@ export const useCollectionData = (): CollectionData => {
   useEffect(() => {
     let cancelled = false
     setFetching(true)
-    lib.query(allIdsStatement.sql, allIdsStatement.binds).then(
+    queryRows(lib, idRow, allIdsStatement.sql, allIdsStatement.binds).then(
       (rows) => {
         if (cancelled) return
-        setIds(parseIds(rows))
+        setIds(rows.map((r) => r.id))
         setFetching(false)
       },
       (error: unknown) => {
@@ -83,7 +84,7 @@ export const useCollectionData = (): CollectionData => {
 
   const resolveAllIds = useCallback(async (): Promise<string[]> => {
     try {
-      return parseIds(await lib.query(allIdsStatement.sql, allIdsStatement.binds))
+      return (await queryRows(lib, idRow, allIdsStatement.sql, allIdsStatement.binds)).map((r) => r.id)
     } catch (error) {
       logger.error('All-ids resolution failed', error)
       return []

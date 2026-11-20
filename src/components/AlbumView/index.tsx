@@ -13,7 +13,7 @@ import RelatedAlbums from '../RelatedAlbums'
 import BecauseYouListened from '../BecauseYouListened'
 import * as types from '../../constants/ActionTypes'
 import { getDurationStr } from '../../utils/timeFormatter'
-import type { AlbumRow, MediaRow } from '../../types/media'
+import type { MediaRow } from '../../types/media'
 import { useAlbumById, useMediaByAlbum, useAlbumsByArtist } from '../../stores/livestore/hooks'
 
 export default function AlbumView() {
@@ -136,7 +136,7 @@ export default function AlbumView() {
             genres={genres}
           />
         )}
-        <RelatedAlbums albums={relatedAlbumsData as unknown as AlbumRow[]} />
+        <RelatedAlbums albums={relatedAlbumsData} />
       </div>
     </div>
   )

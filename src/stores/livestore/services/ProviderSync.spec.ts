@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { AlbumPage, ScanStatus } from '../../../providers/IMusicProvider'
 import { makeTestLibrary, toNormalized } from '../../../test-utils/library'
 import type { LibraryClient } from '../../library/client'
+import { idRow, num, queryRows, rowOf } from '../../library/rows'
 import { idleAfterPage, isStreamingProvider, syncProvider, type StreamingProvider, type SyncPacing } from './ProviderSync'
 import { useUIStore } from '../../uiStore'
 
@@ -35,8 +36,8 @@ const pacing = (): SyncPacing & { sleeps: number[] } => {
 }
 
 const cursorOf = async (lib: LibraryClient) =>
-  (await lib.query<{ initialSyncCursor: number; initialSyncComplete: number }>('SELECT initialSyncCursor, initialSyncComplete FROM sync_state'))[0]
-const mediaIds = async (lib: LibraryClient) => (await lib.query<{ id: string }>('SELECT id FROM media ORDER BY id')).map((r) => r.id)
+  (await queryRows(lib, rowOf('cursor', { initialSyncCursor: num, initialSyncComplete: num }), 'SELECT initialSyncCursor, initialSyncComplete FROM sync_state'))[0]
+const mediaIds = async (lib: LibraryClient) => (await queryRows(lib, idRow, 'SELECT id FROM media ORDER BY id')).map((r) => r.id)
 
 let lib: LibraryClient
 beforeEach(async () => {

@@ -4,10 +4,11 @@ import { useAppStore } from '../store'
 import { tables } from '../schema'
 import { useFavoriteIds } from './useFavorites'
 import { usePlayCounts, withPlayCounts } from './usePlayCounts'
-import { buildCollectionClauses, collectionAllIdsSql, parseIds, type Filter } from '../../library/collection'
+import { buildCollectionClauses, collectionAllIdsSql, type Filter } from '../../library/collection'
 import { useLibraryQuery, useMediaRows } from '../../library/hooks'
+import { idRow, mediaCellsRow } from '../../library/rows'
 import type { MediaRow } from '../../../types/media'
-import { rawToMediaRow } from '../transformMedia'
+import { mediaFromCells, type MediaCells } from '../transformMedia'
 
 /**
  * Media Query Hooks — over the Library cache (CONTEXT.md).
@@ -56,7 +57,8 @@ export const useSearchMedia = (searchTerm: string | undefined | null, limit = 10
 export const useSearchMediaIds = (searchTerm: string | undefined | null, limit = 100): string[] => {
   const term = (searchTerm ?? '').trim()
   const pattern = likePattern(term)
-  const { rows } = useLibraryQuery<{ id: string }>(
+  const { rows } = useLibraryQuery(
+    idRow,
     term ? `SELECT id FROM media WHERE ${SEARCH_WHERE} LIMIT ?` : null,
     term ? [pattern, pattern, limit] : [],
     MEDIA,
@@ -104,8 +106,8 @@ export const useFilteredMedia = (filters: Filter): string[] => {
     () => collectionAllIdsSql(buildCollectionClauses(filters, '', favoriteIdsArray)),
     [filters, favoriteIdsArray],
   )
-  const { rows } = useLibraryQuery<{ id: string }>(statement.sql, statement.binds ?? [], ['media', 'media_genres'])
-  return useMemo(() => parseIds(rows), [rows])
+  const { rows } = useLibraryQuery(idRow, statement.sql, statement.binds ?? [], ['media', 'media_genres'])
+  return useMemo(() => rows.map((r) => r.id), [rows])
 }
 
 /**
@@ -116,12 +118,11 @@ export const useFilteredMedia = (filters: Filter): string[] => {
 const MEDIA_MAP_SOFT_CAP = 500
 let mediaMapOverCapWarned = false
 
-type MediaCells = Readonly<Record<string, string | number | null>>
-type ParsedMediaRow = { cells: MediaCells; row: MediaRow | null }
+type ParsedMediaRow = { cells: MediaCells; row: MediaRow }
 
-/** SQLite cells are primitives, so a shallow comparison is exact. */
+/** Decoded cells are primitives, so a shallow comparison is exact. */
 const sameCells = (a: MediaCells, b: MediaCells) => {
-  for (const key in b) if (a[key] !== b[key]) return false
+  for (const key of Object.keys(b) as Array<keyof MediaCells>) if (a[key] !== b[key]) return false
   return true
 }
 
@@ -141,7 +142,8 @@ export const useMediaMapForIds = (ids: string[]): Record<string, MediaRow> => {
     )
   }
 
-  const { rows } = useLibraryQuery<MediaCells>(
+  const { rows } = useLibraryQuery(
+    mediaCellsRow,
     validIds.length > 0 ? `SELECT * FROM media WHERE id IN (${validIds.map(() => '?').join(',')})` : null,
     validIds,
     MEDIA,
@@ -153,10 +155,9 @@ export const useMediaMapForIds = (ids: string[]): Record<string, MediaRow> => {
     const next = new Map<string, ParsedMediaRow>()
     const map: Record<string, MediaRow> = {}
     for (const cells of rows) {
-      const id = String(cells.id)
+      const id = cells.id
       const cached = previous.get(id)
-      const entry = cached && sameCells(cached.cells, cells) ? cached : { cells, row: rawToMediaRow(cells) }
-      if (!entry.row) continue
+      const entry = cached && sameCells(cached.cells, cells) ? cached : { cells, row: mediaFromCells(cells) }
       next.set(id, entry)
       map[id] = entry.row
     }

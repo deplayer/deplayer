@@ -18,7 +18,7 @@ describe('LibraryClient', () => {
   it('returns rows as objects with positional binds', async () => {
     const lib = await makeTestLibrary()
     await lib.write([artistRow('a1'), artistRow('a2')], ['artists'])
-    expect(await lib.query<{ id: string }>('SELECT id FROM artists WHERE id = ?', ['a2'])).toEqual([{ id: 'a2' }])
+    expect(await lib.query('SELECT id FROM artists WHERE id = ?', ['a2'])).toEqual([{ id: 'a2' }])
   })
 
   it('subscribe fires for written tables only', async () => {

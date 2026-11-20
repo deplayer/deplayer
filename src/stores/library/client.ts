@@ -7,7 +7,8 @@ export type { LibraryTable } from './schema'
 
 /** Async access to the Library cache (CONTEXT.md). Binds are positional. */
 export interface LibraryClient {
-  query<T = LibraryRow>(sql: string, binds?: readonly SqlValue[]): Promise<T[]>
+  /** Raw rows; decode them with a RowDecoder (`queryRows`, `useLibraryQuery`) before trusting their shape. */
+  query(sql: string, binds?: readonly SqlValue[]): Promise<LibraryRow[]>
   /** One transaction; `tables` are the tables it writes (drives notifications). */
   write(statements: readonly LibraryStatement[], tables: readonly LibraryTable[]): Promise<void>
   subscribe(tables: readonly LibraryTable[], onChange: () => void): () => void
@@ -41,7 +42,7 @@ class Listeners {
 export const makeInProcessClient = (engine: LibraryEngine): LibraryClient => {
   const listeners = new Listeners()
   return {
-    query: async <T,>(sql: string, binds: readonly SqlValue[] = []) => engine.query(sql, binds) as T[],
+    query: async (sql: string, binds: readonly SqlValue[] = []) => engine.query(sql, binds),
     write: async (statements, tables) => {
       engine.write(statements)
       listeners.notify(tables)
@@ -140,7 +141,7 @@ export const createLibraryClient = (): LibraryClient => {
   }
 
   return {
-    query: async <T,>(sql: string, binds: readonly SqlValue[] = []) => (await send({ op: 'query', sql, binds })) as T[],
+    query: (sql: string, binds: readonly SqlValue[] = []) => send({ op: 'query', sql, binds }),
     write: async (statements, tables) => {
       await send({ op: 'write', statements, tables })
     },

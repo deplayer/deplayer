@@ -1,13 +1,18 @@
 import { useMemo } from 'react'
 import { useLibraryQuery, useMediaRows } from '../../library/hooks'
+import { num, rowOf, text } from '../../library/rows'
 import type { MediaRow } from '../../../types/media'
 import { usePlayCounts, withPlayCounts } from './usePlayCounts'
 
 const GENRES = ['media_genres'] as const
 
+const genreMembershipRow = rowOf('genre membership', { mediaId: text, genre: text })
+const genreCountRow = rowOf('genre count', { name: text, count: num })
+
 /** genre → song ids (Library cache). */
 export const useSongsByGenre = (): Record<string, string[]> => {
-  const { rows } = useLibraryQuery<{ mediaId: string; genre: string }>(
+  const { rows } = useLibraryQuery(
+    genreMembershipRow,
     'SELECT mediaId, genre FROM media_genres ORDER BY genre',
     [],
     GENRES,
@@ -15,7 +20,7 @@ export const useSongsByGenre = (): Record<string, string[]> => {
   return useMemo(() => {
     const songsByGenre: Record<string, string[]> = {}
     for (const row of rows) {
-      const genre = typeof row.genre === 'string' ? row.genre.trim() : ''
+      const genre = row.genre.trim()
       if (!row.mediaId || !genre) continue
       ;(songsByGenre[genre] ??= []).push(row.mediaId)
     }
@@ -25,7 +30,8 @@ export const useSongsByGenre = (): Record<string, string[]> => {
 
 /** Every genre with its song count, most songs first. */
 export const useGenres = (): Array<{ name: string; count: number }> => {
-  const { rows } = useLibraryQuery<{ name: string; count: number }>(
+  const { rows } = useLibraryQuery(
+    genreCountRow,
     'SELECT genre AS name, COUNT(*) AS count FROM media_genres GROUP BY genre ORDER BY count DESC, name ASC',
     [],
     GENRES,
@@ -33,9 +39,8 @@ export const useGenres = (): Array<{ name: string; count: number }> => {
   return useMemo(
     () =>
       rows.flatMap((row) => {
-        const name = typeof row.name === 'string' ? row.name.trim() : ''
-        const count = Number(row.count)
-        return name && Number.isFinite(count) && count > 0 ? [{ name, count }] : []
+        const name = row.name.trim()
+        return name && row.count > 0 ? [{ name, count: row.count }] : []
       }),
     [rows],
   )

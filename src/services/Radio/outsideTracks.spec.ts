@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { makeTestStore, type TestLiveStore } from '../../test-utils/liveStore'
 import { makeTestLibrary, storeLibraryMedia, type TestTrack } from '../../test-utils/library'
 import type { LibraryClient } from '../../stores/library/client'
+import { idRow, queryRows } from '../../stores/library/rows'
 import { favoriteEvents } from '../../stores/livestore/events/favorites'
 import { tables } from '../../stores/livestore/schema'
 import { readQueue, startRadioAction } from '../../stores/livestore/queue'
@@ -14,7 +15,7 @@ const track = (id: string, title: string, artist: string, outside: boolean): Tes
   stream: { subsonic: { service: 'subsonic', uris: [{ uri: `https://octo.example/rest/stream.view?id=${id}` }] } },
 })
 
-const libIds = async (lib: LibraryClient) => (await lib.query<{ id: string }>('SELECT id FROM media ORDER BY id')).map((r) => r.id)
+const libIds = async (lib: LibraryClient) => (await queryRows(lib, idRow, 'SELECT id FROM media ORDER BY id')).map((r) => r.id)
 
 let store: TestLiveStore
 let lib: LibraryClient

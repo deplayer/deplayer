@@ -14,7 +14,6 @@ import * as types from '../../constants/ActionTypes'
 import { State } from '../../reducers'
 import { useArtistById, useAlbumsByArtist, useSongsByAlbumForArtist, useFavoriteIds } from '../../stores/livestore/hooks'
 import { useUIStore } from '../../stores/uiStore'
-import type { AlbumRow } from '../../types/media'
 
 export default function ArtistView() {
   const params = useParams()
@@ -188,7 +187,7 @@ export default function ArtistView() {
 
         {/* Discography */}
         {albumsData && albumsData.length > 0 && (
-          <RelatedAlbums albums={albumsData as unknown as AlbumRow[]} />
+          <RelatedAlbums albums={albumsData} />
         )}
 
         {/* Because you listened to */}

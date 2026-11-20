@@ -70,11 +70,9 @@ const RoutedSongView = (props: RoutedSongViewProps) => {
     }
 
     // Add artist's albums
-    if (artistId && albumsByArtist) {
-      albumsByArtistMap[artistId] = (albumsByArtist as unknown as Array<{ id: string }>).map((a) => a.id)
-      ;(albumsByArtist as unknown as Array<{ id: string }>).forEach((a) => {
-        albums[a.id] = a as unknown as AlbumRow
-      })
+    if (artistId) {
+      albumsByArtistMap[artistId] = albumsByArtist.map((a) => a.id)
+      for (const a of albumsByArtist) albums[a.id] = a
     }
 
     return {

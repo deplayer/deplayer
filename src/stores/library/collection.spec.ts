@@ -5,11 +5,11 @@ import {
   collectionAllIdsSql,
   collectionCountSql,
   parseFilter,
-  parseIds,
   type CollectionClauses,
   type Filter,
 } from './collection'
 import { makeTestLibrary, storeLibraryMedia } from '../../test-utils/library'
+import { countRow, idRow, queryRows } from './rows'
 import type { LibraryClient } from './client'
 
 const filter = (overrides: Partial<Filter> = {}): Filter => ({ ...EMPTY_FILTER, ...overrides })
@@ -33,13 +33,6 @@ describe('parseFilter', () => {
   it('drops missing and malformed categories', () => {
     const parsed = parseFilter({ genres: ['Rock'], types: 'audio' })
     expect(parsed).toEqual(filter({ genres: ['Rock'] }))
-  })
-})
-
-describe('parseIds', () => {
-  it('handles flat strings, id-rows, and garbage', () => {
-    expect(parseIds(['a', { id: 'b' }, null, 42])).toEqual(['a', 'b'])
-    expect(parseIds(undefined)).toEqual([])
   })
 })
 
@@ -124,13 +117,13 @@ describe('collection statements over a real library', () => {
   }
   const ids = async (lib: LibraryClient, c: CollectionClauses) => {
     const s = collectionAllIdsSql(c)
-    return parseIds(await lib.query(s.sql, s.binds))
+    return (await queryRows(lib, idRow, s.sql, s.binds)).map((r) => r.id)
   }
   const count = async (lib: LibraryClient, c: CollectionClauses) => {
     const s = collectionCountSql(c)
-    const [row] = await lib.query<{ count: number }>(s.sql, s.binds)
+    const [row] = await queryRows(lib, countRow, s.sql, s.binds)
     if (!row) throw new Error('count query returned no row')
-    return row.count
+    return row.n
   }
 
   it('orders by title then id and excludes Outside tracks', async () => {

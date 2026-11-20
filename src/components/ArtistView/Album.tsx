@@ -15,7 +15,7 @@ import { useFavoriteIds } from '../../stores/livestore/hooks'
 interface AlbumData {
   id: string
   name: string
-  year?: number
+  year: number | null
 }
 
 type AlbumProps = {

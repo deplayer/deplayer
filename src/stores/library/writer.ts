@@ -3,6 +3,7 @@ import { normalizeGenres } from '../../utils/genres'
 import type { NormalizedMedia } from '../../utils/normalizeMedia'
 import type { LibraryClient, LibraryStatement, SqlValue } from './client'
 import { partitionSyncBatch, type ExistingMediaRow } from './mediaDiff'
+import { bool, nullable, num, queryRows, rowOf, text } from './rows'
 import type { LibraryTable } from './schema'
 
 /** Resume position saved in the same transaction as the page it follows. */
@@ -81,11 +82,26 @@ const syncStateRow = (c: SyncCursor, now: number): LibraryStatement => ({
   binds: [c.providerKey, c.scanStatus.lastScan, c.scanStatus.count, c.cursor ?? 0, c.complete ? 1 : 0, c.pageSize, now],
 })
 
+const existingMediaRow = rowOf('existing media', {
+  id: text,
+  type: nullable(text),
+  duration: nullable(num),
+  discNumber: nullable(num),
+  genresFlat: nullable(text),
+  providersFlat: nullable(text),
+  externalId: nullable(text),
+  shareUrl: nullable(text),
+  filePath: nullable(text),
+  outside: bool,
+})
+
 const readExisting = async (lib: LibraryClient, items: readonly NormalizedMedia[]) => {
   const existing = new Map<string, ExistingMediaRow>()
   for (let off = 0; off < items.length; off += EXISTENCE_CHUNK) {
     const slice = items.slice(off, off + EXISTENCE_CHUNK).map((i) => i.media.id)
-    const rows = await lib.query<ExistingMediaRow>(
+    const rows = await queryRows(
+      lib,
+      existingMediaRow,
       `SELECT id, type, duration, discNumber, genresFlat, providersFlat, externalId, shareUrl, filePath, outside
        FROM media WHERE id IN (${slice.map(() => '?').join(',')})`,
       slice,

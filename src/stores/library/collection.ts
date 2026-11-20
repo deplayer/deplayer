@@ -66,22 +66,6 @@ export const parseFilter = (raw: Record<string, unknown> | null | undefined): Fi
   }
 }
 
-/** Parse raw query results into string IDs (flat string arrays or {id} rows). */
-export const parseIds = (raw: unknown): string[] => {
-  if (!Array.isArray(raw)) return []
-  const ids: string[] = []
-  for (const r of raw) {
-    if (typeof r === 'string') {
-      ids.push(r)
-      continue
-    }
-    if (r && typeof r === 'object' && 'id' in r && typeof r.id === 'string') {
-      ids.push(r.id)
-    }
-  }
-  return ids
-}
-
 // ---------------------------------------------------------------------------
 // Clause builder — the single owner of match semantics
 // ---------------------------------------------------------------------------
@@ -180,9 +164,9 @@ const fromSql = (c: CollectionClauses): string =>
 
 const whereSql = (c: CollectionClauses): string => (c.where.length > 0 ? ` WHERE ${c.where}` : '')
 
-/** Count for the clauses (DISTINCT when the genre join fans out); one row `{ count }`. */
+/** Count for the clauses (DISTINCT when the genre join fans out); one `countRow`. */
 export const collectionCountSql = (c: CollectionClauses): LibraryStatement => ({
-  sql: `SELECT COUNT(${c.genreJoin ? 'DISTINCT ' : ''}m.id) AS count ${fromSql(c)}${whereSql(c)}`,
+  sql: `SELECT COUNT(${c.genreJoin ? 'DISTINCT ' : ''}m.id) AS n ${fromSql(c)}${whereSql(c)}`,
   binds: c.bindValues,
 })
 

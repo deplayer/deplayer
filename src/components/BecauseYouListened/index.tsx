@@ -15,21 +15,16 @@ const BecauseYouListened = ({ artistId, artistName, genres, limit = 15 }: Props)
 
   if (!recommendations.length) return null
 
-  const items = recommendations.flatMap((item) => {
-    if (!item || !item.id) return []
-    return [
-      <MediaCover
-        key={item.id}
-        id={item.id}
-        name={String(item.title || item.name || 'Unknown')}
-        artistName={item.artistName}
-        cover={item.cover || { thumbnailUrl: '', fullUrl: '' }}
-        type="song"
-      />
-    ]
-  })
-
-  if (!items.length) return null
+  const items = recommendations.map((item) => (
+    <MediaCover
+      key={item.id}
+      id={item.id}
+      name={item.title || 'Unknown'}
+      artistName={item.artistName}
+      cover={item.cover ?? { thumbnailUrl: '', fullUrl: '' }}
+      type="song"
+    />
+  ))
 
   const title = (
     <span>

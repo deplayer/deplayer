@@ -1,16 +1,14 @@
 type MediaItem = {
   id: string
   artistId: string
-  artistName: string
-  genres: string[]
+  genres: readonly string[]
   playCount: number
-  [key: string]: unknown
 }
 
-type RecommendationParams = {
+type RecommendationParams<T extends MediaItem> = {
   sourceArtistId: string
   sourceGenres: string[]
-  library: MediaItem[]
+  library: T[]
   limit?: number
   maxPerArtist?: number
 }
@@ -21,34 +19,29 @@ type RecommendationParams = {
  * Ranks by genre overlap count, then playCount.
  * Limits per artist to ensure variety.
  */
-export const getLocalRecommendations = ({
+export const getLocalRecommendations = <T extends MediaItem>({
   sourceArtistId,
   sourceGenres,
   library,
   limit = 15,
   maxPerArtist = 2,
-}: RecommendationParams): MediaItem[] => {
+}: RecommendationParams<T>): T[] => {
   if (!sourceGenres.length) return []
 
   const sourceGenreSet = new Set(sourceGenres)
 
   const scored = library.flatMap((item) => {
     if (item.artistId === sourceArtistId) return []
-    const itemGenres = Array.isArray(item.genres)
-      ? item.genres
-      : typeof item.genres === 'string'
-        ? JSON.parse(item.genres)
-        : []
-    const overlap = itemGenres.filter((g: string) => sourceGenreSet.has(g)).length
+    const overlap = item.genres.filter((g) => sourceGenreSet.has(g)).length
     return overlap > 0 ? [{ item, overlap }] : []
   })
   .sort((a, b) => {
       if (b.overlap !== a.overlap) return b.overlap - a.overlap
-      return (b.item.playCount || 0) - (a.item.playCount || 0)
+      return b.item.playCount - a.item.playCount
     })
 
   const artistCount: Record<string, number> = {}
-  const results: MediaItem[] = []
+  const results: T[] = []
 
   for (const { item } of scored) {
     const count = artistCount[item.artistId] || 0
