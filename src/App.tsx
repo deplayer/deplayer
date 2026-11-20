@@ -11,6 +11,7 @@ import { Provider } from 'react-redux'
 import { store, history } from './store/configureStore'
 import { StoreRegistry, StoreRegistryProvider } from '@livestore/react'
 import { AppStoreProvider, useAppStore } from './stores/livestore/store'
+import { LibraryProvider } from './stores/library/LibraryProvider'
 import BrowserCompatibilityCheck from './components/BrowserCompatibilityCheck'
 import { ThemeProvider } from './contexts'
 
@@ -115,13 +116,15 @@ const App = () => {
           </div>
         }>
           <AppStoreProvider>
-            <ThemeProvider>
-              <Provider store={store}>
-                <Router history={history}>
-                  <AppContent playerPortal={playerPortal} />
-                </Router>
-              </Provider>
-            </ThemeProvider>
+            <LibraryProvider>
+              <ThemeProvider>
+                <Provider store={store}>
+                  <Router history={history}>
+                    <AppContent playerPortal={playerPortal} />
+                  </Router>
+                </Provider>
+              </ThemeProvider>
+            </LibraryProvider>
           </AppStoreProvider>
         </Suspense>
       </StoreRegistryProvider>
