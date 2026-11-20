@@ -41,7 +41,9 @@ const makeHead = (overrides: Record<string, unknown> = {}) => ({
  */
 function withPermutation(fix: QueueFixture): QueueFixture {
   if (!fix.head) return fix
-  const random = fix.random ?? []
+  // An explicit head.randomOrder wins (used to feed a malformed blob).
+  if (fix.random === undefined) return fix
+  const random = fix.random
   return {
     ...fix,
     head: {
@@ -164,6 +166,26 @@ describe('readQueue', () => {
       repeat: false,
       radio: null,
     })
+  })
+
+  it('warns and falls back to the ordered list when the stored permutation blob is malformed', async () => {
+    // randomOrder is present but undecodable (byte length not a multiple of
+    // 4): the format changed under us, so the fallback must not be silent.
+    const store = makeStore({
+      head: makeHead({ shuffle: true, randomOrder: new Uint8Array([1, 0, 0]) }),
+      ordered: ['a', 'b'],
+    })
+    expect(await readQueue(store as unknown as LiveStore)).toEqual({
+      trackIds: ['a', 'b'],
+      randomTrackIds: ['a', 'b'],
+      currentPlaying: 0,
+      currentTrackId: null,
+      shuffle: true,
+      repeat: false,
+    })
+    expect(console.warn).toHaveBeenCalledWith(
+      '[queue] randomOrder blob could not be decoded; using the ordered list',
+    )
   })
 
   it('returns the persisted currentTrackId when present', async () => {
