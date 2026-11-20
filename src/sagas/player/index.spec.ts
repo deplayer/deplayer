@@ -3,6 +3,7 @@ import type { PlaybackController } from '../../services/PlaybackController'
 import type { MediaRow } from '../../types/media'
 import * as types from '../../constants/ActionTypes'
 import type { CallEffect } from "redux-saga/effects"
+import * as playerSaga from './index'
 
 // Mock all modules in the saga import chain to avoid triggering configureStore
 
@@ -69,9 +70,10 @@ vi.mock('screenfull', () => ({
 
 
 describe('player saga adapter', () => {
-  beforeEach(async () => {
-    const mod = await import('./index')
-    mod._setControllerForTest(mockControllerInstance as unknown as PlaybackController)
+  beforeEach(() => {
+    // Static import (vi.mock is hoisted above it): a cold dynamic import here
+    // ran inside the hook timeout and timed out on CI.
+    playerSaga._setControllerForTest(mockControllerInstance as unknown as PlaybackController)
     mockPlayCurrent.mockClear()
   })
   it('SET_CURRENT_PLAYING action type makes url and media optional', async () => {
