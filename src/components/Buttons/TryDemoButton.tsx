@@ -4,8 +4,7 @@ import { connect } from 'react-redux'
 import Button from '../common/Button'
 import * as types from '../../constants/ActionTypes'
 import { useMediaCount } from '../../stores/livestore/hooks'
-import { getLiveStoreInstance } from '../../stores/livestore/accessor'
-import { addMediaBulkAction } from '../../stores/livestore/actions/media'
+import { storeMediaAction } from '../../stores/livestore/actions/media'
 import { normalizeMedia } from '../../utils/normalizeMedia'
 
 type Props = {
@@ -39,15 +38,9 @@ const TryDemoButton = ({ dispatch }: Props) => {
 
   const handleTryDemo = async () => {
     try {
-      // Add demo media to LiveStore
-      const liveStore = getLiveStoreInstance()
-      if (liveStore) {
-        await addMediaBulkAction(liveStore, [demoNormalized])
-        // Set as current playing
-        dispatch({ type: types.SET_CURRENT_PLAYING, songId: demoNormalized.media.id, media: demoNormalized.media })
-      } else {
-        console.warn('[TryDemo] LiveStore not available')
-      }
+      await storeMediaAction([demoNormalized])
+      // Set as current playing
+      dispatch({ type: types.SET_CURRENT_PLAYING, songId: demoNormalized.media.id, media: demoNormalized.media })
     } catch (error) {
       console.error('[TryDemo] Failed to add demo media:', error)
     }

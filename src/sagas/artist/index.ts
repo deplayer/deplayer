@@ -6,7 +6,7 @@ import LyricsovhProvider from '../../providers/LyricsovhProvider'
 import { createLogger } from '../../utils/logger'
 import { getLiveStoreInstance } from '../../stores/livestore/accessor'
 import { addLyricsAction } from '../../stores/livestore/actions/lyrics'
-import { addMediaBulkAction } from '../../stores/livestore/actions/media'
+import { storeMediaAction } from '../../stores/livestore/actions/media'
 import { queryDb } from '@livestore/livestore'
 import { tables } from '../../stores/livestore/schema'
 import ProvidersService from '../../services/ProvidersService'
@@ -109,12 +109,7 @@ function* fetchArtistSongsFromProvider(action: { type: string; artist: { name: s
     }
 
     const providersService = new ProvidersService(settings)
-    const liveStore = getLiveStoreInstance()
 
-    if (!liveStore) {
-      logger.error('LiveStore not available')
-      return
-    }
 
     // Call each enabled provider that supports getArtistSongs
     for (const provider of Object.values(providersService.providers) as IMusicProvider[]) {
@@ -125,7 +120,7 @@ function* fetchArtistSongsFromProvider(action: { type: string; artist: { name: s
 
           if (songs && songs.length > 0) {
             logger.debug(`Found ${songs.length} songs, merging into LiveStore`)
-            yield call(addMediaBulkAction, liveStore, songs)
+            yield call(storeMediaAction, songs)
           }
         } catch (error) {
           // Silent failure - just log and continue to next provider

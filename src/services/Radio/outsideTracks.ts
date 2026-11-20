@@ -2,10 +2,15 @@
  * Outside track housekeeping (CONTEXT.md, Outside track): replace an
  * Outside track with its library copy once the Provider acquired it, and
  * drop Outside tracks nothing refers to any more.
+ *
+ * Media rows live in the Library cache; the queue and hearts that refer to
+ * them live in LiveStore.
  */
 
 import type { LiveStore } from '../../stores/livestore/accessor'
 import { mediaEvents } from '../../stores/livestore/events/media'
+import type { LibraryClient } from '../../stores/library/client'
+import { removeMedia, supersedeOutside } from '../../stores/library/writer'
 
 /** Title key for matching copies: no case, punctuation or featured artists. */
 export function normalizeTrackTitle(title: string): string {
@@ -22,46 +27,52 @@ type Row = { id: string; title: string; artistName: string; providersFlat: strin
 
 const providerSet = (flat: string) => new Set(flat.split(',').filter(Boolean))
 
+const ids = (store: LiveStore, sql: string): string[] =>
+  (store.query({ query: sql, bindValues: [] }) as Array<{ id: string | null }>).flatMap((r) => (r.id ? [r.id] : []))
+
 /**
  * Supersede every Outside track that has exactly one library copy from the
  * same Provider (same artist and title once normalized). Ambiguous matches
  * are left alone. Returns how many were superseded.
  */
-export function supersedeOutsideTracks(store: LiveStore): number {
+export async function supersedeOutsideTracks(store: LiveStore, library: LibraryClient): Promise<number> {
   // The playing track is left for the next track change: superseding it
   // would delete the row the player and views are showing.
-  const outside = store.query({
-    query: `SELECT id, title, artistName, providersFlat FROM media WHERE outside = 1
-      AND id NOT IN (SELECT currentTrackId FROM queue WHERE currentTrackId IS NOT NULL)`,
-    bindValues: [],
-  }) as Row[]
+  const playing = ids(store, 'SELECT currentTrackId AS id FROM queue WHERE currentTrackId IS NOT NULL')
+  const outside = await library.query<Row>(
+    `SELECT id, title, artistName, providersFlat FROM media WHERE outside = 1
+     AND id NOT IN (${playing.map(() => '?').join(',') || "''"})`,
+    playing,
+  )
   let superseded = 0
   for (const track of outside) {
     const title = normalizeTrackTitle(track.title)
     const providers = providerSet(track.providersFlat)
-    const candidates = (store.query({
-      query: 'SELECT id, title, artistName, providersFlat FROM media WHERE outside = 0 AND LOWER(artistName) = LOWER(?)',
-      bindValues: [track.artistName],
-    }) as Row[]).filter((row) =>
+    const candidates = (await library.query<Row>(
+      'SELECT id, title, artistName, providersFlat FROM media WHERE outside = 0 AND LOWER(artistName) = LOWER(?)',
+      [track.artistName],
+    )).filter((row) =>
       normalizeArtist(row.artistName) === normalizeArtist(track.artistName) &&
       normalizeTrackTitle(row.title) === title &&
       [...providerSet(row.providersFlat)].some((p) => providers.has(p)),
     )
     if (candidates.length !== 1) continue
     store.commit(mediaEvents.outsideTrackSuperseded({ outsideId: track.id, libraryId: candidates[0].id }))
+    await supersedeOutside(library, track.id)
     superseded++
   }
   return superseded
 }
 
 /** Remove Outside tracks that are neither in the queue nor hearted. Returns how many. */
-export function pruneOutsideTracks(store: LiveStore): number {
-  const stale = (store.query({
-    query: `SELECT id FROM media m WHERE m.outside = 1
-      AND NOT EXISTS (SELECT 1 FROM queue_items q WHERE q.trackId = m.id)
-      AND NOT EXISTS (SELECT 1 FROM favorites f WHERE f.mediaId = m.id)`,
-    bindValues: [],
-  }) as Array<{ id: string }>).map((row) => row.id)
-  if (stale.length > 0) store.commit(mediaEvents.mediaBulkRemoved({ mediaIds: stale }))
+export async function pruneOutsideTracks(store: LiveStore, library: LibraryClient): Promise<number> {
+  const referenced = new Set([
+    ...ids(store, 'SELECT DISTINCT trackId AS id FROM queue_items'),
+    ...ids(store, 'SELECT mediaId AS id FROM favorites'),
+  ])
+  const stale = (await library.query<{ id: string }>('SELECT id FROM media WHERE outside = 1'))
+    .map((row) => row.id)
+    .filter((id) => !referenced.has(id))
+  await removeMedia(library, stale)
   return stale.length
 }

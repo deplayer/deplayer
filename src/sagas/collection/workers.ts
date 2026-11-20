@@ -2,7 +2,7 @@
 import { type Effect, put, call } from "redux-saga/effects";
 
 import { getLiveStoreInstance } from "../../stores/livestore/accessor";
-import { addMediaBulkAction, clearCollectionAction, removeMediaAction, trackMediaPlayedAction } from "../../stores/livestore/actions/media";
+import { storeMediaAction, clearCollectionAction, removeMediaAction, trackMediaPlayedAction } from "../../stores/livestore/actions/media";
 import logger from "../../utils/logger";
 import * as types from "../../constants/ActionTypes";
 
@@ -11,16 +11,9 @@ import { NormalizedMedia } from "../../utils/normalizeMedia";
 
 export function* saveToDbWorker(data: Array<NormalizedMedia>): Generator<Effect, void, unknown> {
   try {
-    // Write to LiveStore (single source of truth)
-    const liveStore = getLiveStoreInstance();
-    if (!liveStore) {
-      throw new Error("LiveStore not available");
-    }
-    
     if (data.length > 0) {
-      logger.debug(`Saving ${data.length} media items to LiveStore...`);
-      yield call(addMediaBulkAction, liveStore, data);
-      logger.debug("Media saved to LiveStore successfully");
+      logger.debug(`Saving ${data.length} media items to the library...`);
+      yield call(storeMediaAction, data);
     }
     
     yield put({ type: types.SAVE_COLLECTION_FULLFILLED });
@@ -33,18 +26,8 @@ export function* saveToDbWorker(data: Array<NormalizedMedia>): Generator<Effect,
 // Handling REMOVE_FROM_COLLECTION saga
 export function* removeFromDbWorker(action: { type: string; data: string[] }): Generator<Effect, void, unknown> {
   try {
-    // Remove from LiveStore (single source of truth)
-    const liveStore = getLiveStoreInstance();
-    if (!liveStore) {
-      throw new Error("LiveStore not available");
-    }
-    
     if (action.data && action.data.length > 0) {
-      logger.debug(`Removing ${action.data.length} media items from LiveStore...`);
-      for (const mediaId of action.data) {
-        yield call(removeMediaAction, liveStore, mediaId);
-      }
-      logger.debug("Media removed from LiveStore successfully");
+      yield call(removeMediaAction, action.data);
     }
     
     yield put({
@@ -61,11 +44,7 @@ export function* removeFromDbWorker(action: { type: string; data: string[] }): G
 
 export function* deleteCollectionWorker(): Generator<Effect, void, unknown> {
   try {
-    const liveStore = getLiveStoreInstance();
-    if (!liveStore) {
-      throw new Error("LiveStore not available");
-    }
-    yield call(clearCollectionAction, liveStore);
+    yield call(clearCollectionAction);
     yield put({ type: types.REMOVE_FROM_COLLECTION_FULFILLED });
     yield put({ type: types.CLEAR_COLLECTION });
     yield put({ type: types.CLEAR_QUEUE });

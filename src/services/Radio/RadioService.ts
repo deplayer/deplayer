@@ -6,9 +6,9 @@
  */
 
 import type { LiveStore } from '../../stores/livestore/accessor'
-import { mediaEvents } from '../../stores/livestore/events/media'
-import { partitionSyncBatch, type ExistingMediaRow } from '../../stores/library/mediaDiff'
-import { toEventPayload } from '../../stores/livestore/services/BatchedMediaCommitter'
+import type { LibraryClient } from '../../stores/library/client'
+import { getLibrary } from '../../stores/library/instance'
+import { applySyncPage } from '../../stores/library/writer'
 import type { SettingsShape } from '../settings/shape'
 import type { MediaRow } from '../../types/media'
 import type { NormalizedMedia } from '../../utils/normalizeMedia'
@@ -86,32 +86,31 @@ const capPerArtist = (rows: readonly IdRow[]): string[] => {
  * Outside tracks are never candidates.
  */
 export async function localRadioCandidates(
-  store: LiveStore,
+  library: LibraryClient,
   anchor: MediaRow,
   exclude: ReadonlySet<string>,
   count: number,
   similarArtistNames: readonly string[],
 ): Promise<string[]> {
-  const query = (sql: string, binds: readonly (string | number)[]) =>
-    store.query({ query: sql, bindValues: [...binds] }) as IdRow[]
+  const query = (sql: string, binds: readonly (string | number)[]) => library.query<IdRow>(sql, binds)
   const pool = count * 3
 
-  const bySimilarArtists = similarArtistNames.length === 0 ? [] : capPerArtist(query(
+  const bySimilarArtists = similarArtistNames.length === 0 ? [] : capPerArtist(await query(
     `SELECT id, artistId FROM media WHERE outside = 0 AND artistName IN (${placeholders(similarArtistNames.length)}) ORDER BY RANDOM() LIMIT ?`,
     [...similarArtistNames, pool],
   ))
   const genres = anchor.genres ?? []
-  const byGenre = genres.length === 0 ? [] : capPerArtist(query(
+  const byGenre = genres.length === 0 ? [] : capPerArtist(await query(
     `SELECT m.id AS id, m.artistId AS artistId FROM media m INNER JOIN media_genres mg ON mg.mediaId = m.id
      WHERE m.outside = 0 AND m.artistId <> ? AND mg.genre IN (${placeholders(genres.length)})
      GROUP BY m.id ORDER BY COUNT(*) DESC, RANDOM() LIMIT ?`,
     [anchor.artistId, ...genres, pool],
   ))
-  const bySameArtist = query(
+  const bySameArtist = (await query(
     'SELECT id FROM media WHERE outside = 0 AND artistId = ? ORDER BY RANDOM() LIMIT ?',
     [anchor.artistId, PER_ARTIST + 1],
-  ).map((row) => row.id)
-  const anything = query('SELECT id FROM media WHERE outside = 0 ORDER BY RANDOM() LIMIT ?', [pool]).map((row) => row.id)
+  )).map((row) => row.id)
+  const anything = (await query('SELECT id FROM media WHERE outside = 0 ORDER BY RANDOM() LIMIT ?', [pool])).map((row) => row.id)
 
   const picked: string[] = []
   const used = new Set(exclude).add(anchor.id)
@@ -127,29 +126,15 @@ export async function localRadioCandidates(
 /**
  * Store radio tracks with the sync partition rules: new ids are added, a
  * library copy replaces an Outside row, an Outside track never replaces a
- * library row. Commits immediately (unlike the debounced sync committer),
- * since the queue will reference these ids right away. Never supersedes:
- * that would delete ids the caller is about to queue.
+ * library row. Never supersedes: that would delete ids the caller is about
+ * to queue.
  */
-export async function commitRadioMedia(store: LiveStore, items: readonly NormalizedMedia[]): Promise<void> {
-  if (items.length === 0) return
-  const rows = store.query({
-    query: `SELECT id, type, duration, discNumber, genresFlat, providersFlat, externalId, shareUrl, filePath, outside FROM media WHERE id IN (${placeholders(items.length)})`,
-    bindValues: items.map((item) => item.media.id),
-  }) as ExistingMediaRow[]
-  const { newItems, changedItems } = partitionSyncBatch(items, new Map(rows.map((row) => [row.id, row])))
-  const library = (list: readonly NormalizedMedia[]) => list.filter((item) => !item.media.outside)
-  const outside = [...newItems, ...changedItems].filter((item) => item.media.outside)
-  const events = [
-    ...(library(newItems).length > 0 ? [mediaEvents.mediaBulkAdded({ media: library(newItems).map(toEventPayload) })] : []),
-    ...(library(changedItems).length > 0 ? [mediaEvents.mediaBulkUpdated({ media: library(changedItems).map(toEventPayload) })] : []),
-    ...(outside.length > 0 ? [mediaEvents.outsideMediaStored({ media: outside.map(toEventPayload) })] : []),
-  ]
-  if (events.length > 0) store.commit(...events)
+export async function commitRadioMedia(library: LibraryClient, items: readonly NormalizedMedia[]): Promise<void> {
+  if (items.length > 0) await applySyncPage(library, items)
 }
 
 /** Production dependencies: the anchor's own server, the store, Last.fm. */
-export function createRadioDeps(store: LiveStore, settings: SettingsShape): RadioDeps {
+export function createRadioDeps(_store: LiveStore, settings: SettingsShape, library: LibraryClient = getLibrary()): RadioDeps {
   return {
     async similarFromServer(anchor, count) {
       const ref = subsonicTrackRef(anchor)
@@ -157,13 +142,13 @@ export function createRadioDeps(store: LiveStore, settings: SettingsShape): Radi
       const provider = new SubsonicApiProvider({ baseUrl: ref.baseUrl, user: ref.auth.u, password: ref.auth.p }, 'subsonic')
       return provider.getSimilarSongs2(ref.id, count)
     },
-    commitMedia: (items) => commitRadioMedia(store, items),
+    commitMedia: (items) => commitRadioMedia(library, items),
     async localCandidates(anchor, exclude, count) {
       const lastfm = settings.app.lastfm
       const names = lastfm?.enabled && lastfm.apikey
         ? await new LastfmProvider(lastfm, 'lastfm').searchSimilarArtists(anchor.artistName).catch(() => [])
         : []
-      return localRadioCandidates(store, anchor, exclude, count, names)
+      return localRadioCandidates(library, anchor, exclude, count, names)
     },
   }
 }

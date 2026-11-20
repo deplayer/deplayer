@@ -1,8 +1,8 @@
 import { I18n } from 'react-redux-i18n'
 import { toast } from 'react-toastify'
-import type { LiveStore } from '../../stores/livestore/accessor'
-import { tables } from '../../stores/livestore/schema'
-import { rawToMediaRow } from '../../stores/livestore/transformMedia'
+import type { LibraryClient } from '../../stores/library/client'
+import { getLibrary } from '../../stores/library/instance'
+import { readMedia } from '../../stores/library/reads'
 import { starTrack } from './subsonicApi'
 
 /**
@@ -10,9 +10,8 @@ import { starTrack } from './subsonicApi'
  * local favorite is already committed; this only tells the server. A failed
  * request on an Outside track is a lost download request, so the user is told.
  */
-export async function mirrorHeart(store: LiveStore, mediaId: string, starred: boolean): Promise<void> {
-  const raw = store.query(tables.media.select().where('id', '=', mediaId).limit(1))[0]
-  const media = rawToMediaRow(raw)
+export async function mirrorHeart(mediaId: string, starred: boolean, library: LibraryClient = getLibrary()): Promise<void> {
+  const media = await readMedia(library, mediaId)
   if (!media) return
   try {
     await starTrack(media, starred)

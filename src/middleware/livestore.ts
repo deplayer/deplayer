@@ -8,8 +8,7 @@
  */
 
 import { Middleware } from 'redux'
-import { getLiveStoreInstance } from '../stores/livestore/accessor'
-import { addMediaAction } from '../stores/livestore/actions'
+import { storeMediaAction } from '../stores/livestore/actions'
 import { NormalizedMedia } from '../utils/normalizeMedia'
 import * as types from '../constants/ActionTypes'
 
@@ -18,16 +17,11 @@ export const livestoreMiddleware: Middleware = (store) => (next) => async (actio
   // Pass action through first
   const result = next(action)
 
-  // Then handle LiveStore sync
-  const liveStore = getLiveStoreInstance()
-  if (!liveStore) {
-    return result
-  }
-
   try {
     switch (typedAction.type) {
       case types.ADD_MEDIA_TO_LIVESTORE: {
-        await addMediaAction(liveStore, typedAction.media as NormalizedMedia)
+        // Media rows live in the Library cache.
+        await storeMediaAction([typedAction.media as NormalizedMedia])
         
         // Dispatch success action
         store.dispatch({

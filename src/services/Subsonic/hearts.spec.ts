@@ -1,52 +1,48 @@
 import axios from 'axios'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const toastError = vi.fn()
 vi.mock('react-toastify', () => ({ toast: { error: (...args: unknown[]) => toastError(...args) } }))
 
 import { mirrorHeart } from './hearts'
-import { makeTestStore, type TestLiveStore, storeMedia } from '../../test-utils/liveStore'
+import { makeTestLibrary, storeLibraryMedia } from '../../test-utils/library'
+import type { LibraryClient } from '../../stores/library/client'
 
-const addTrack = (store: TestLiveStore, id: string, outside: boolean) =>
-  storeMedia(store, [{
-      id,
-      title: id,
-      artist: { id: 'a', name: 'A' },
-      album: { id: 'al', name: 'Al', artistId: 'a' },
-      type: 'audio',
-      genres: [],
-      outside,
-      stream: { subsonic: { service: 'subsonic', uris: [{ uri: `https://octo.example/rest/stream.view?u=u&p=p&id=${id}` }] } },
+const addTrack = (lib: LibraryClient, id: string, outside: boolean) =>
+  storeLibraryMedia(lib, [{
+    id,
+    title: id,
+    outside,
+    stream: { subsonic: { service: 'subsonic', uris: [{ uri: `https://octo.example/rest/stream.view?u=u&p=p&id=${id}` }] } },
   }])
 
 describe('mirrorHeart', () => {
-  let store: TestLiveStore
+  let lib: LibraryClient
   beforeEach(async () => {
     vi.restoreAllMocks()
     toastError.mockReset()
-    store = await makeTestStore()
+    lib = await makeTestLibrary()
   })
-  afterEach(() => store.shutdownPromise())
 
   it('stars the track on its Subsonic server', async () => {
-    addTrack(store, 'lib', false)
+    await addTrack(lib, 'lib', false)
     const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { 'subsonic-response': { status: 'ok' } } })
-    await mirrorHeart(store, 'lib', true)
+    await mirrorHeart('lib', true, lib)
     expect(new URL(get.mock.calls[0][0] as string).pathname).toBe('/rest/star.view')
   })
 
   it('tells the user when an Outside track could not be requested', async () => {
-    addTrack(store, 'away', true)
+    await addTrack(lib, 'away', true)
     vi.spyOn(axios, 'get').mockRejectedValue(new Error('offline'))
-    await mirrorHeart(store, 'away', true)
+    await mirrorHeart('away', true, lib)
     expect(toastError).toHaveBeenCalledTimes(1)
   })
 
   it('stays quiet when a library favorite fails to mirror', async () => {
-    addTrack(store, 'lib', false)
+    await addTrack(lib, 'lib', false)
     vi.spyOn(axios, 'get').mockRejectedValue(new Error('offline'))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await mirrorHeart(store, 'lib', true)
+    await mirrorHeart('lib', true, lib)
     expect(toastError).not.toHaveBeenCalled()
   })
 })

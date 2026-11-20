@@ -11,8 +11,7 @@ import { push } from "redux-first-history";
 import * as types from "../../constants/ActionTypes";
 import ProvidersService from "../../services/ProvidersService";
 import { getSettingsFromLiveStore } from "../selectors";
-import { getLiveStoreInstance } from "../../stores/livestore/accessor";
-import { batchedMediaCommitter } from "../../stores/livestore/services/BatchedMediaCommitter";
+import { storeMediaAction } from "../../stores/livestore/actions/media";
 import { NormalizedMedia } from "../../utils/normalizeMedia";
 
 // Going to search results page
@@ -20,8 +19,8 @@ export function* goToSearchResults(): Generator<Effect, void, unknown> {
   yield put(push("/search-results"));
 }
 
-// Handle every provider as independent thread
-// Uses BatchedMediaCommitter to throttle commits and reduce UI refreshes
+// Handle every provider as independent thread; each provider's results are
+// stored in one library transaction.
 function* performSingleProviderSearch(
   searchTerm: string,
   provider: string
@@ -35,18 +34,8 @@ function* performSingleProviderSearch(
       searchTerm,
       provider
     )) as NormalizedMedia[];
-
     if (searchResults && searchResults.length > 0) {
-      // Get LiveStore instance and initialize batched committer
-      const liveStore = getLiveStoreInstance();
-      if (liveStore) {
-        // Set store on committer (idempotent)
-        batchedMediaCommitter.setStore(liveStore);
-        
-        // Add to batched committer - will be committed after throttle window
-        // This reduces UI refreshes: 5 providers = 1-2 commits instead of 5
-        yield call([batchedMediaCommitter, 'add'], searchResults);
-      }
+      yield call(storeMediaAction, searchResults);
     }
   } catch (e: unknown) {
     console.error(`[Search Saga] Error searching provider ${provider}:`, e);

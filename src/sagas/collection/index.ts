@@ -5,8 +5,8 @@ import * as types from "../../constants/ActionTypes";
 import { addToCollectionWatcher, initializeWatcher } from "./watchers";
 import { getSettingsFromLiveStore } from "../selectors";
 import ProvidersService from "../../services/ProvidersService";
-import { getLiveStoreInstance } from "../../stores/livestore/accessor";
-import { batchedMediaCommitter } from "../../stores/livestore/services/BatchedMediaCommitter";
+import { getLibrary } from "../../stores/library/instance";
+import { withLibrarySyncLock } from "../../stores/library/syncLock";
 import {
   syncProvider,
   isStreamingProvider,
@@ -46,12 +46,6 @@ export function* syncMediaLibrary(): SagaIterator<void> {
 
 function* runSync(): SagaIterator<void> {
   try {
-    const liveStore = getLiveStoreInstance();
-    if (!liveStore) {
-      logger.warn("LiveStore not available");
-      return;
-    }
-
     const settings = yield* getSettingsFromLiveStore();
     if (!settings?.providers) return;
 
@@ -76,14 +70,11 @@ function* runSync(): SagaIterator<void> {
       return;
     }
 
-    try {
-      for (const { key, provider } of providers) {
-        yield call(syncProvider, liveStore, key, provider);
-      }
-    } finally {
-      // Ensure already-committed media becomes visible even after errors.
-      yield call([batchedMediaCommitter, "refresh"], "SyncSaga.syncMediaLibrary");
-    }
+    const lib = getLibrary();
+    const result = yield call(withLibrarySyncLock, async () => {
+      for (const { key, provider } of providers) await syncProvider(lib, key, provider);
+    });
+    if (result === "skipped") logger.debug("Another tab is syncing the library; skipping this cycle");
   } catch (error) {
     logger.error("syncMediaLibrary failed", error);
     yield put({ type: types.FETCH_RECENT_ALBUMS_ERROR, error });

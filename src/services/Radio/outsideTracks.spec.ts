@@ -1,14 +1,28 @@
-import { describe, it, expect, afterEach } from 'vitest'
-import { makeTestStore, type TestLiveStore, storeMedia } from '../../test-utils/liveStore'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { makeTestStore, type TestLiveStore } from '../../test-utils/liveStore'
+import { makeTestLibrary, storeLibraryMedia, type TestTrack } from '../../test-utils/library'
+import type { LibraryClient } from '../../stores/library/client'
 import { favoriteEvents } from '../../stores/livestore/events/favorites'
 import { tables } from '../../stores/livestore/schema'
 import { readQueue, startRadioAction } from '../../stores/livestore/queue'
 import { normalizeTrackTitle, pruneOutsideTracks, supersedeOutsideTracks } from './outsideTracks'
 
-const track = (id: string, title: string, artist: string, outside: boolean) => ({
-  id, title, artist: { id: artist.toLowerCase(), name: artist }, album: { id: `${id}-al`, name: `${id} album`, artistId: artist.toLowerCase() },
-  type: 'audio', genres: [], outside, stream: { subsonic: { service: 'subsonic', uris: [{ uri: `https://octo.example/rest/stream.view?id=${id}` }] } },
+const track = (id: string, title: string, artist: string, outside: boolean): TestTrack => ({
+  id, title, outside,
+  artist: { id: artist.toLowerCase(), name: artist },
+  album: { id: `${id}-al`, name: `${id} album` },
+  stream: { subsonic: { service: 'subsonic', uris: [{ uri: `https://octo.example/rest/stream.view?id=${id}` }] } },
 })
+
+const libIds = async (lib: LibraryClient) => (await lib.query<{ id: string }>('SELECT id FROM media ORDER BY id')).map((r) => r.id)
+
+let store: TestLiveStore
+let lib: LibraryClient
+beforeEach(async () => {
+  store = await makeTestStore()
+  lib = await makeTestLibrary()
+})
+afterEach(() => store.shutdownPromise())
 
 describe('normalizeTrackTitle', () => {
   it('ignores case, punctuation and featured artists', () => {
@@ -18,41 +32,39 @@ describe('normalizeTrackTitle', () => {
 })
 
 describe('supersedeOutsideTracks', () => {
-  let store: TestLiveStore
-  afterEach(() => store.shutdownPromise())
-
   it('replaces an acquired Outside track with its library copy everywhere', async () => {
-    store = await makeTestStore()
-    storeMedia(store, [track('seed', 'Seed', 'Lib', false), track('away', 'Take Care (feat. Rihanna)', 'Drake', true)])
+    await storeLibraryMedia(lib, [track('seed', 'Seed', 'Lib', false), track('away', 'Take Care (feat. Rihanna)', 'Drake', true)])
     await startRadioAction(store, { kind: 'track', id: 'seed', label: 'Seed' }, ['seed', 'away'])
     store.commit(favoriteEvents.mediaFavorited({ id: 'f1', mediaId: 'away' }))
-    storeMedia(store, [track('owned', 'Take Care', 'drake', false)])
+    await storeLibraryMedia(lib, [track('owned', 'Take Care', 'drake', false)])
 
-    expect(supersedeOutsideTracks(store)).toBe(1)
+    expect(await supersedeOutsideTracks(store, lib)).toBe(1)
 
     const q = await readQueue(store)
     expect(q?.trackIds).toEqual(['seed', 'owned'])
     expect(q?.radio?.trackIds).toEqual(['seed', 'owned'])
     expect(store.query(tables.favorites.select('mediaId'))).toEqual(['owned'])
-    expect(store.query(tables.media.select('id').where('id', '=', 'away'))).toEqual([])
+    expect(await libIds(lib)).toEqual(['owned', 'seed'])
   })
 
   it('leaves an Outside track alone when several library tracks could be its copy', async () => {
-    store = await makeTestStore()
-    storeMedia(store, [
-      track('away', 'Intro', 'Band', true),
-      track('lp1', 'Intro', 'Band', false),
-      track('lp2', 'Intro', 'Band', false),
-    ])
-    expect(supersedeOutsideTracks(store)).toBe(0)
-    expect(store.query(tables.media.select('id').where('id', '=', 'away'))).toEqual(['away'])
+    await storeLibraryMedia(lib, [track('away', 'Intro', 'Band', true), track('lp1', 'Intro', 'Band', false), track('lp2', 'Intro', 'Band', false)])
+    expect(await supersedeOutsideTracks(store, lib)).toBe(0)
+    expect(await libIds(lib)).toContain('away')
+  })
+
+  it('does not supersede the track that is playing right now', async () => {
+    await storeLibraryMedia(lib, [track('away', 'Song', 'Band', true)])
+    await startRadioAction(store, { kind: 'track', id: 'away', label: 'Song' }, ['away'])
+    await storeLibraryMedia(lib, [track('owned', 'Song', 'Band', false)])
+    expect(await supersedeOutsideTracks(store, lib)).toBe(0)
+    expect((await readQueue(store))?.trackIds).toEqual(['away'])
   })
 })
 
 describe('pruneOutsideTracks', () => {
   it('drops Outside tracks neither queued nor hearted', async () => {
-    const store = await makeTestStore()
-    storeMedia(store, [
+    await storeLibraryMedia(lib, [
       track('seed', 'Seed', 'Lib', false),
       track('queued', 'Q', 'X', true),
       track('hearted', 'H', 'Y', true),
@@ -61,18 +73,7 @@ describe('pruneOutsideTracks', () => {
     await startRadioAction(store, { kind: 'track', id: 'seed', label: 'Seed' }, ['seed', 'queued'])
     store.commit(favoriteEvents.mediaFavorited({ id: 'f1', mediaId: 'hearted' }))
 
-    expect(pruneOutsideTracks(store)).toBe(1)
-    expect(store.query(tables.media.select('id').orderBy('id', 'asc'))).toEqual(['hearted', 'queued', 'seed'])
-    await store.shutdownPromise()
-  })
-
-  it('does not supersede the track that is playing right now', async () => {
-    const store = await makeTestStore()
-    storeMedia(store, [track('away', 'Song', 'Band', true)])
-    await startRadioAction(store, { kind: 'track', id: 'away', label: 'Song' }, ['away'])
-    storeMedia(store, [track('owned', 'Song', 'Band', false)])
-    expect(supersedeOutsideTracks(store)).toBe(0)
-    expect((await readQueue(store))?.trackIds).toEqual(['away'])
-    await store.shutdownPromise()
+    expect(await pruneOutsideTracks(store, lib)).toBe(1)
+    expect(await libIds(lib)).toEqual(['hearted', 'queued', 'seed'])
   })
 })

@@ -3,18 +3,20 @@ import type { Mock } from 'vitest'
 import { RadioController, type RadioControllerOptions } from './RadioController'
 import type { RadioDeps } from './RadioService'
 import { makeTestStore, type TestLiveStore } from '../../test-utils/liveStore'
-import { mediaEvents } from '../../stores/livestore/events/media'
+import { makeTestLibrary, storeLibraryMedia } from '../../test-utils/library'
+import type { LibraryClient } from '../../stores/library/client'
 import { playAllAction, playNextAction, readQueue, startRadioAction, toggleRepeatAction } from '../../stores/livestore/queue'
 import type { SettingsShape } from '../settings/shape'
+import { events } from '../../stores/livestore/schema'
 import * as types from '../../constants/ActionTypes'
 
 const track = (id: string, artist = 'A') => ({
-  id, title: id, artist: { id: artist, name: artist }, album: { id: `${artist}-lp`, name: 'LP', artistId: artist },
-  type: 'audio', stream: {}, genres: ['Rock'],
+  id, title: id, artist: { id: artist, name: artist }, album: { id: `${artist}-lp`, name: 'LP' }, genres: ['Rock'],
 })
 
 describe('RadioController', () => {
   let store: TestLiveStore
+  let lib: LibraryClient
   let dispatch: Mock<RadioControllerOptions['dispatch']>
   let notify: Mock<RadioControllerOptions['notify']>
   let settings: SettingsShape
@@ -26,11 +28,12 @@ describe('RadioController', () => {
     commitMedia: vi.fn(),
     localCandidates,
   })
-  const controller = () => new RadioController({ getStore: () => store, getSettings: async () => settings, makeDeps: deps, dispatch, notify, isPlaying: () => true })
+  const controller = () => new RadioController({ getStore: () => store, getLibrary: () => lib, getSettings: async () => settings, makeDeps: deps, dispatch, notify, isPlaying: () => true })
 
   beforeEach(async () => {
     store = await makeTestStore()
-    store.commit(mediaEvents.mediaBulkAdded({ media: ['a1', 'a2', 'a3', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((id) => track(id)) }))
+    lib = await makeTestLibrary()
+    await storeLibraryMedia(lib, ['a1', 'a2', 'a3', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((id) => track(id)))
     dispatch = vi.fn<RadioControllerOptions['dispatch']>()
     notify = vi.fn<RadioControllerOptions['notify']>()
     settings = { providers: {}, app: {} }
@@ -46,6 +49,14 @@ describe('RadioController', () => {
     expect(q?.trackIds).toEqual(['a3', 'r1', 'r2'])
     expect(q?.radio?.seed.id).toBe('a3')
     expect(dispatch).toHaveBeenCalledWith({ type: types.PLAY_SONG, songId: 'a3' })
+  })
+
+  it('RadioController artist seed orders by readPlayCounts', async () => {
+    store.commit(events.mediaPlayed({ id: 'a2' }))
+    store.commit(events.mediaPlayed({ id: 'a2' }))
+    store.commit(events.mediaPlayed({ id: 'a3' }))
+    await controller().start({ kind: 'artist', id: 'A', label: 'A' })
+    expect((await readQueue(store))?.trackIds[0]).toBe('a2')
   })
 
   it('start radio from the playing track keeps it playing', async () => {

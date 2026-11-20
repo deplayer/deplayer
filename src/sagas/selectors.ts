@@ -1,6 +1,7 @@
 import { type Effect, call } from 'redux-saga/effects'
 import { queryDb } from '@livestore/livestore'
-import { rawToMediaRow } from '../stores/livestore/transformMedia'
+import { readMedia } from '../stores/library/reads'
+import { getLibrary } from '../stores/library/instance'
 import { getLiveStoreInstance } from '../stores/livestore/accessor'
 import { tables } from '../stores/livestore/schema'
 import type { State } from '../reducers'
@@ -30,22 +31,11 @@ export function* getSettingsFromLiveStore(): Generator<Effect, SettingsShape, un
 }
 
 /**
- * Get media by ID from LiveStore
+ * Get media by ID from the Library cache.
  * Use this in sagas instead of select(getSongById, id)
  */
 export function* getSongByIdFromLiveStore(songId: string): Generator<Effect, MediaRow | null, unknown> {
-  const liveStore = getLiveStoreInstance()
-  if (!liveStore) {
-    console.warn('LiveStore not available')
-    return null
-  }
-  
-  const query = queryDb(
-    tables.media.select().where('id', '=', songId).limit(1)
-  )
-  
-  const result = (yield call(() => liveStore.query(query))) as unknown[]
-  return rawToMediaRow(result[0])
+  return (yield call(readMedia, getLibrary(), songId)) as MediaRow | null
 }
 
 /**

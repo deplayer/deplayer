@@ -1,139 +1,31 @@
 import type { LiveStore } from '../accessor'
 import { mediaEvents } from '../events/media'
-import { NormalizedMedia } from '../../../utils/normalizeMedia'
+import type { NormalizedMedia } from '../../../utils/normalizeMedia'
+import type { LibraryClient } from '../../library/client'
+import { getLibrary } from '../../library/instance'
+import { applySyncPage, clearLibrary, removeMedia } from '../../library/writer'
 
 /**
- * Convert NormalizedMedia to the shape expected by LiveStore media events
+ * Media actions. Media rows live in the Library cache (CONTEXT.md); only
+ * plays (playback_history) are user data in LiveStore.
  */
-function toEventPayload(item: NormalizedMedia) {
-  const { media, artist, album } = item
-  return {
-    id: media.id,
-    title: media.title,
-    artist: {
-      id: artist.id,
-      name: artist.name,
-    },
-    album: {
-      id: album.id,
-      name: album.name,
-      artistId: album.artistId,
-      thumbnailUrl: album.thumbnailUrl ?? undefined,
-      year: album.year ?? undefined,
-    },
-    type: media.type,
-    duration: media.duration || undefined,
-    track: media.track ?? undefined,
-    discNumber: media.discNumber ?? undefined,
-    stream: media.stream,
-    cover: media.cover ?? undefined,
-    genres: media.genres,
-    externalId: media.externalId ?? undefined,
-    shareUrl: media.shareUrl ?? undefined,
-    filePath: media.filePath ?? undefined,
-  }
+
+/** Store media items (new ids added, drifted rows updated, same rules as sync). */
+export async function storeMediaAction(items: readonly NormalizedMedia[], lib: LibraryClient = getLibrary()): Promise<void> {
+  if (items.length > 0) await applySyncPage(lib, items)
 }
 
-/**
- * Add a single media item to the collection
- */
-export async function addMediaAction(
-  store: LiveStore,
-  media: NormalizedMedia
-): Promise<void> {
-  const payload = toEventPayload(media)
-  await store.commit(mediaEvents.mediaAdded(payload))
+/** Remove media rows from the library. */
+export async function removeMediaAction(ids: readonly string[], lib: LibraryClient = getLibrary()): Promise<void> {
+  await removeMedia(lib, ids)
 }
 
-/**
- * Add multiple media items to the collection (bulk add)
- *
- * PHASE 1 OPTIMIZATION:
- * - Pre-filters items that already exist in database (avoids redundant inserts)
- * - Uses mediaBulkAdded event for single transaction (vs N individual transactions)
- * - Performance: 11s → 1-2s (first load), 11s → 50ms (subsequent loads)
- */
-export async function addMediaBulkAction(
-  store: LiveStore,
-  mediaItems: NormalizedMedia[]
-): Promise<void> {
-  if (mediaItems.length === 0) {
-    return
-  }
-
-  // 1. Query which media IDs already exist in database (PHASE 1 OPTIMIZATION)
-  const placeholders = mediaItems.map(() => '?').join(',')
-  const bindValues = mediaItems.reduce((acc, m, i) => {
-    acc[i + 1] = m.media.id
-    return acc
-  }, {} as Record<number, string>)
-
-  const result = await store.query({
-    query: `SELECT id FROM media WHERE id IN (${placeholders})`,
-    bindValues
-  })
-
-  const existingIds = new Set<string>()
-  const rows = (result as Array<{ values?: string[][] }>)?.[0]?.values || []
-  rows.forEach((row: string[]) => existingIds.add(row[0]))
-
-  // 2. Filter to only new media items
-  const newMedia = mediaItems.filter(m => !existingIds.has(m.media.id))
-
-  // 3. Only insert new items using bulk event (PHASE 1 OPTIMIZATION)
-  if (newMedia.length > 0) {
-    const normalizedMedia = newMedia.map(toEventPayload)
-    await store.commit(mediaEvents.mediaBulkAdded({ media: normalizedMedia }))
-  }
+/** Empty the library (and its sync cursors, so the next sync starts over). */
+export async function clearCollectionAction(lib: LibraryClient = getLibrary()): Promise<void> {
+  await clearLibrary(lib)
 }
 
-/**
- * Update an existing media item
- */
-export async function updateMediaAction(
-  store: LiveStore,
-  mediaId: string,
-  updates: Record<string, unknown>
-): Promise<void> {
-  await store.commit(mediaEvents.mediaUpdated({
-    id: mediaId,
-    ...updates
-  }))
-}
-
-/**
- * Remove media from collection
- */
-export async function removeMediaAction(
-  store: LiveStore,
-  mediaId: string
-): Promise<void> {
-  await store.commit(mediaEvents.mediaRemoved({ id: mediaId }))
-}
-
-/**
- * Remove multiple media items from collection
- */
-export async function removeMediaBulkAction(
-  store: LiveStore,
-  mediaIds: string[]
-): Promise<void> {
-  await store.commit(mediaEvents.mediaBulkRemoved({ mediaIds }))
-}
-
-/**
- * Clear entire collection: media, genres, artists and albums.
- */
-export async function clearCollectionAction(store: LiveStore): Promise<void> {
-  await store.commit(mediaEvents.collectionCleared({}))
-}
-
-/**
- * Track that a song was played (increment play count)
- */
-export async function trackMediaPlayedAction(
-  store: LiveStore,
-  mediaId: string
-): Promise<void> {
+/** Record a play in playback_history (the source of play counts). */
+export async function trackMediaPlayedAction(store: LiveStore, mediaId: string): Promise<void> {
   await store.commit(mediaEvents.mediaPlayed({ id: mediaId }))
 }

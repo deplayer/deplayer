@@ -26,7 +26,7 @@ const FavoriteButton: React.FC<Props> = React.memo(({ songId, isFavorite, classN
     
     try {
       const favorited = toggleFavoriteAction(liveStore, songId)
-      await mirrorHeart(liveStore, songId, favorited)
+      await mirrorHeart(songId, favorited)
     } catch (error) {
       console.error('Failed to toggle favorite:', error)
     }

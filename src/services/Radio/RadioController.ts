@@ -6,7 +6,10 @@
 
 import * as types from '../../constants/ActionTypes'
 import type { LiveStore } from '../../stores/livestore/accessor'
-import { tables } from '../../stores/livestore/schema'
+import type { LibraryClient } from '../../stores/library/client'
+import { getLibrary } from '../../stores/library/instance'
+import { readMedia } from '../../stores/library/reads'
+import { readPlayCounts } from '../../stores/livestore/hooks/usePlayCounts'
 import { rawToMediaRow } from '../../stores/livestore/transformMedia'
 import {
   extendRadioAction,
@@ -34,6 +37,8 @@ export interface RadioControllerOptions {
   /** Show a translated message (i18n key). */
   notify(key: string): void
   isPlaying(): boolean
+  /** Library cache client; defaults to the app instance. */
+  getLibrary?(): LibraryClient
 }
 
 /** Autoplay is on unless explicitly switched off. */
@@ -49,8 +54,11 @@ export class RadioController {
   private busy = false
   private resumePending = false
   private pruned = false
-
   constructor(private readonly opts: RadioControllerOptions) {}
+
+  private library(): LibraryClient {
+    return this.opts.getLibrary?.() ?? getLibrary()
+  }
 
   /** Replace the queue with a Radio built from `seed` and play its first track. */
   async start(seed: RadioSeed): Promise<void> {
@@ -65,14 +73,14 @@ export class RadioController {
   private async startRadio(seed: RadioSeed): Promise<void> {
     const store = this.opts.getStore()
     if (!store) return
-    const anchor = this.resolveAnchor(store, seed)
+    const anchor = await this.resolveAnchor(store, seed)
     if (!anchor) return
     const before = await readQueue(store)
     const settings = await this.opts.getSettings()
     const batch = await fetchRadioBatch(this.opts.makeDeps(store, settings), anchor, new Set(), RADIO_BATCH)
     await startRadioAction(store, seed, [anchor.id, ...batch])
     // The replaced queue's Outside tracks are no longer referenced.
-    pruneOutsideTracks(store)
+    await pruneOutsideTracks(store, this.library())
     if (batch.length === 0) this.opts.notify('notifications.radio.empty')
     // Starting a radio from the track already playing keeps it playing.
     const alreadyPlaying = this.opts.isPlaying() && before?.currentTrackId === anchor.id
@@ -116,11 +124,11 @@ export class RadioController {
     if (!store) return
     // Library copies of acquired Outside tracks arrive with background
     // sync; settle them at each track change (a few indexed rows).
-    supersedeOutsideTracks(store)
+    await supersedeOutsideTracks(store, this.library())
     if (!this.pruned) {
       // Once per session: drop Outside tracks orphaned since last time.
       this.pruned = true
-      pruneOutsideTracks(store)
+      await pruneOutsideTracks(store, this.library())
     }
     const queue = await readQueue(store)
     if (!queue || queue.repeat) return
@@ -141,10 +149,10 @@ export class RadioController {
     } else {
       if (!autoplayEnabled(settings) || position < ids.length - 1) return
       anchorId = ids[position]
-      const media = this.readMedia(store, anchorId)
+      const media = await readMedia(this.library(), anchorId)
       seed = { kind: 'track', id: anchorId, label: media?.title ?? anchorId }
     }
-    const anchor = this.readMedia(store, anchorId)
+    const anchor = await readMedia(this.library(), anchorId)
     if (!anchor) return
 
     const exclude = new Set([...ids, ...(queue.radio?.trackIds ?? [])])
@@ -165,17 +173,20 @@ export class RadioController {
     if (added && this.resumePending) this.opts.dispatch({ type: types.PLAY_NEXT })
   }
 
-  private readMedia(store: LiveStore, id: string): MediaRow | null {
-    return rawToMediaRow(store.query(tables.media.select().where('id', '=', id).limit(1))[0])
-  }
-
   /** The track a seed starts from: the track itself, an artist's most played, an album's first. */
-  private resolveAnchor(store: LiveStore, seed: RadioSeed): MediaRow | null {
-    if (seed.kind === 'track') return this.readMedia(store, seed.id)
-    const sql = seed.kind === 'artist'
-      ? 'SELECT * FROM media WHERE outside = 0 AND artistId = ? ORDER BY playCount DESC, RANDOM() LIMIT 1'
-      : 'SELECT * FROM media WHERE outside = 0 AND albumId = ? ORDER BY discNumber, track, title LIMIT 1'
-    const rows = store.query({ query: sql, bindValues: [seed.id] }) as unknown[]
-    return rawToMediaRow(rows[0])
+  private async resolveAnchor(store: LiveStore, seed: RadioSeed): Promise<MediaRow | null> {
+    const lib = this.library()
+    if (seed.kind === 'track') return readMedia(lib, seed.id)
+    if (seed.kind === 'album') {
+      const [row] = await lib.query('SELECT * FROM media WHERE outside = 0 AND albumId = ? ORDER BY discNumber, track, title LIMIT 1', [seed.id])
+      return rawToMediaRow(row)
+    }
+    const rows = (await lib.query('SELECT * FROM media WHERE outside = 0 AND artistId = ?', [seed.id])).flatMap((r) => rawToMediaRow(r) ?? [])
+    if (rows.length === 0) return null
+    // Most played by playback_history; ties broken at random.
+    const counts = readPlayCounts(store)
+    const top = Math.max(...rows.map((r) => counts.get(r.id) ?? 0))
+    const best = rows.filter((r) => (counts.get(r.id) ?? 0) === top)
+    return best[Math.floor(Math.random() * best.length)]
   }
 }

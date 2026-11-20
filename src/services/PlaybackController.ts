@@ -1,8 +1,9 @@
 import type { Dispatch } from 'redux'
 import type { MediaRow } from '../types/media'
-import { queryDb } from '@livestore/livestore'
 import type { LiveStore } from '../stores/livestore/accessor'
-import { tables } from '../stores/livestore/schema'
+import type { LibraryClient } from '../stores/library/client'
+import { getLibrary } from '../stores/library/instance'
+import { readMedia } from '../stores/library/reads'
 import {
   readQueue,
   playAllAction,
@@ -15,7 +16,7 @@ import {
   parseIds,
   type QueueState,
 } from '../stores/livestore/queue'
-import { rawToMediaRow } from '../stores/livestore/transformMedia'
+
 import type { StreamSource } from './Song/StreamUriService'
 
 // ---------------------------------------------------------------------------
@@ -469,7 +470,8 @@ async function defaultResolveStream(media: MediaRow, providerIndex: number): Pro
  * Saga callers only see the `PlaybackDataPort` interface.
  */
 export function createLiveStorePlaybackDataPort(
-  getStore: () => LiveStore | null
+  getStore: () => LiveStore | null,
+  library: () => LibraryClient = getLibrary,
 ): PlaybackDataPort {
   const store = (): LiveStore => {
     const s = getStore()
@@ -496,15 +498,7 @@ export function createLiveStorePlaybackDataPort(
     },
 
     async readMedia(songId: string): Promise<MediaRow | null> {
-      const q = queryDb(
-        tables.media
-          .select()
-          .where('id', '=', songId)
-          .limit(1)
-      )
-      const result = await store().query(q)
-      const row = Array.isArray(result) ? result[0] : null
-      return rawToMediaRow(row)
+      return readMedia(library(), songId)
     },
 
     async replaceQueue(trackIds: readonly string[]): Promise<void> {

@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { fetchRadioBatch, localRadioCandidates, commitRadioMedia, type RadioDeps } from './RadioService'
-import { makeTestStore, type TestLiveStore, storeMedia } from '../../test-utils/liveStore'
-import { tables } from '../../stores/livestore/schema'
+import { makeTestLibrary, storeLibraryMedia, type TestTrack } from '../../test-utils/library'
+import type { LibraryClient } from '../../stores/library/client'
 import { normalizeMedia } from '../../utils/normalizeMedia'
 import { createTestMedia } from '../../test-utils/factories'
 
@@ -51,17 +51,15 @@ describe('fetchRadioBatch', () => {
 })
 
 describe('library radio candidates', () => {
-  let store: TestLiveStore
-  afterEach(() => store?.shutdownPromise())
+  let lib: LibraryClient
 
-  const add = (id: string, artist: string, genres: string[], outside = false) => ({
-    id, title: id, artist: { id: artist, name: artist }, album: { id: `${artist}-lp`, name: 'LP', artistId: artist },
-    type: 'audio', stream: {}, genres, outside,
+  const add = (id: string, artist: string, genres: string[], outside = false): TestTrack => ({
+    id, title: id, artist: { id: artist, name: artist }, album: { id: `${artist}-lp`, name: 'LP' }, genres, outside,
   })
 
   const seeded = async () => {
-    store = await makeTestStore()
-    storeMedia(store, [
+    lib = await makeTestLibrary()
+    await storeLibraryMedia(lib, [
       add('anchor', 'A', ['Rock']),
       add('b1', 'B', ['Rock']),
       add('a2', 'A', ['Rock']),
@@ -74,20 +72,20 @@ describe('library radio candidates', () => {
 
   it('leads with genre neighbours, then the same artist, then fills from the library', async () => {
     const anchor = await seeded()
-    const ids = await localRadioCandidates(store, anchor, new Set(['used']), 10, [])
+    const ids = await localRadioCandidates(lib, anchor, new Set(['used']), 10, [])
     expect(ids[0]).toBe('b1')
     expect(new Set(ids)).toEqual(new Set(['b1', 'a2', 'c1']))
   })
 
   it('puts Last.fm similar artists first', async () => {
     const anchor = await seeded()
-    const ids = await localRadioCandidates(store, anchor, new Set(), 10, ['C'])
+    const ids = await localRadioCandidates(lib, anchor, new Set(), 10, ['C'])
     expect(ids[0]).toBe('c1')
   })
 
   it('never suggests Outside tracks or the anchor', async () => {
     const anchor = await seeded()
-    const ids = await localRadioCandidates(store, anchor, new Set(), 10, [])
+    const ids = await localRadioCandidates(lib, anchor, new Set(), 10, [])
     expect(ids).not.toContain('o1')
     expect(ids).not.toContain('anchor')
   })
@@ -95,28 +93,22 @@ describe('library radio candidates', () => {
 
 describe('commitRadioMedia', () => {
   it('stores radio tracks so the queue can hold them, without overwriting library rows', async () => {
-    const store = await makeTestStore()
-    const lib = song('Home', 'A')
-    await commitRadioMedia(store, [lib])
-    const sameAsOutside = song('Home', 'A', true)
+    const lib = await makeTestLibrary()
+    const home = song('Home', 'A')
+    await commitRadioMedia(lib, [home])
     const away = song('Away', 'B', true)
-    await commitRadioMedia(store, [sameAsOutside, away])
-    const rows = store.query(tables.media.select('id', 'outside'))
-    expect(rows).toEqual(expect.arrayContaining([
-      { id: lib.media.id, outside: false },
-      { id: away.media.id, outside: true },
-    ]))
-    await store.shutdownPromise()
+    await commitRadioMedia(lib, [song('Home', 'A', true), away])
+    expect(await lib.query('SELECT id, outside FROM media ORDER BY outside')).toEqual([
+      { id: home.media.id, outside: 0 },
+      { id: away.media.id, outside: 1 },
+    ])
   })
-})
 
-describe('commitRadioMedia keeps every track it returns', () => {
   it('does not delete an Outside track that has a library copy in the same batch', async () => {
-    const store = await makeTestStore()
+    const lib = await makeTestLibrary()
     const single = normalizeMedia({ title: 'Hit', artistName: 'A', albumName: 'Single', outside: true, stream: { subsonic: { service: 'subsonic', uris: [{ uri: 'https://o/rest/stream.view?id=1' }] } } })
     const album = normalizeMedia({ title: 'Hit', artistName: 'A', albumName: 'LP', stream: { subsonic: { service: 'subsonic', uris: [{ uri: 'https://o/rest/stream.view?id=2' }] } } })
-    await commitRadioMedia(store, [single, album])
-    expect(store.query(tables.media.select('id').where('id', '=', single.media.id))).toEqual([single.media.id])
-    await store.shutdownPromise()
+    await commitRadioMedia(lib, [single, album])
+    expect(await lib.query('SELECT id FROM media WHERE id = ?', [single.media.id])).toEqual([{ id: single.media.id }])
   })
 })

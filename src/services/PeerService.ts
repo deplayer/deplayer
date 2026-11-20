@@ -9,7 +9,7 @@ import PlayerRefService from "./PlayerRefService";
 import { PeerStreamSeam } from './PeerStreamSeam';
 import { createLogger } from "../utils/logger";
 import { getLiveStoreInstance } from "../stores/livestore/accessor";
-import { addMediaBulkAction } from "../stores/livestore/actions/media";
+import { storeMediaAction } from "../stores/livestore/actions/media";
 import { resolveCurrentPlayingSongId } from '../stores/livestore/queue';
 import { NormalizedMedia } from "../utils/normalizeMedia";
 
@@ -369,13 +369,8 @@ export default class PeerService {
 
     // Add shared media to LiveStore
     try {
-      const liveStore = getLiveStoreInstance();
-      if (liveStore) {
-        await addMediaBulkAction(liveStore, [peerDataToNormalized(modifiedMedia)]);
-        logger.info("Added P2P shared media to LiveStore:", media.title);
-      } else {
-        logger.warn("LiveStore not available, P2P media not persisted");
-      }
+      await storeMediaAction([peerDataToNormalized(modifiedMedia)]);
+      logger.info("Added P2P shared media to the library:", media.title);
     } catch (error) {
       logger.error("Failed to add P2P shared media to LiveStore:", error);
     }
@@ -438,13 +433,8 @@ export default class PeerService {
 
       // Add peer-streamed media to LiveStore
       try {
-        const liveStore = getLiveStoreInstance();
-        if (liveStore) {
-          await addMediaBulkAction(liveStore, [peerDataToNormalized(fixedMedia)]);
-          logger.info("Added P2P stream media to LiveStore:", media.title);
-        } else {
-          logger.warn("LiveStore not available, P2P stream media not persisted");
-        }
+        await storeMediaAction([peerDataToNormalized(fixedMedia)]);
+        logger.info("Added P2P stream media to the library:", media.title);
       } catch (error) {
         logger.error("Failed to add P2P stream media to LiveStore:", error);
       }
