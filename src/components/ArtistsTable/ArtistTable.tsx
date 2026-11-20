@@ -33,7 +33,8 @@ const ArtistTable = () => {
   const [isGridView, setIsGridView] = useState(false)
   
   const tableIds = Object.keys(artistsMap)
-  const hasCollectionItems = mediaCount > 0
+  // Unknown while the library loads: not empty, so no empty-state flash.
+  const hasCollectionItems = mediaCount !== 0
   const hasSearchableProviders = liveSettings?.providers ? 
     Object.values(liveSettings.providers).some((provider: unknown) => (provider as Record<string, unknown>)?.enabled) :
     false

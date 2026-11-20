@@ -132,12 +132,12 @@ const SidebarContents = (props: ContentProps) => {
         />
         <CollectionMenuItem
           current={inSection(location, 'collection')}
-          totalItems={mediaCount}
+          totalItems={mediaCount ?? 0}
         />
-        {artistsCount > 0 && (
+        {(artistsCount ?? 0) > 0 && (
           <ArtistsMenuItem
             current={inSection(location, 'artists')}
-            totalItems={artistsCount}
+            totalItems={artistsCount ?? 0}
           />
         )}
         <MenuItem

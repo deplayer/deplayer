@@ -80,7 +80,8 @@ const Playlists = memo(() => {
   const queueTrackIds = getActiveTrackIds(liveQueue)
 
   const hasQueueItems = queueTrackIds.length > 0
-  const hasCollectionItems = mediaCount > 0
+  // Unknown while the library loads: not empty, so no empty-state flash.
+  const hasCollectionItems = mediaCount !== 0
   const hasSearchableProviders = liveSettings?.providers
     ? Object.values(liveSettings.providers).some((provider: unknown) => (provider as Record<string, unknown>)?.enabled)
     : false

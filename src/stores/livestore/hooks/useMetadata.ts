@@ -43,11 +43,14 @@ export const useAvailableTypes = (): string[] => {
   return useMemo(() => distinctTrimmed(rows), [rows])
 }
 
-const useCount = (sql: string, table: 'media' | 'artists' | 'albums'): number =>
-  Number(useLibraryQuery<{ n: number }>(sql, [], [table]).rows[0]?.n ?? 0)
+/** A COUNT(*) over the library; undefined until the first answer lands. */
+const useCount = (sql: string, table: 'media' | 'artists' | 'albums'): number | undefined => {
+  const { rows, loading } = useLibraryQuery<{ n: number }>(sql, [], [table])
+  return loading ? undefined : Number(rows[0]?.n ?? 0)
+}
 
-export const useMediaCount = (): number => useCount('SELECT COUNT(*) AS n FROM media WHERE outside = 0', 'media')
+export const useMediaCount = (): number | undefined => useCount('SELECT COUNT(*) AS n FROM media WHERE outside = 0', 'media')
 
-export const useArtistsCount = (): number => useCount('SELECT COUNT(*) AS n FROM artists', 'artists')
+export const useArtistsCount = (): number | undefined => useCount('SELECT COUNT(*) AS n FROM artists', 'artists')
 
-export const useAlbumsCount = (): number => useCount('SELECT COUNT(*) AS n FROM albums', 'albums')
+export const useAlbumsCount = (): number | undefined => useCount('SELECT COUNT(*) AS n FROM albums', 'albums')

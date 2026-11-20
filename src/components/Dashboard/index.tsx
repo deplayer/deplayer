@@ -100,7 +100,7 @@ const Dashboard = () => {
     return Array.isArray(genres) ? genres.flatMap((g: string) => { const trimmed = g.trim(); return trimmed ? [trimmed] : [] }) : []
   }, [topArtist])
 
-  const hasLibrary = mediaCount > 0
+  const hasLibrary = (mediaCount ?? 0) > 0
 
   return (
     <div className="z-10 w-full md:px-12 mb-12 flex flex-col gap-6 md:gap-10">

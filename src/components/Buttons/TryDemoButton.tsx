@@ -31,8 +31,8 @@ const TryDemoButton = ({ dispatch }: Props) => {
   // PERF: Use count hook instead of loading entire library
   const mediaCount = useMediaCount()
 
-  // Only show the button if the collection is completely empty
-  if (mediaCount > 0) {
+  // Only show the button once the collection is known to be empty
+  if (mediaCount !== 0) {
     return null
   }
 

@@ -37,4 +37,9 @@ describe('metadata hooks over the library cache', () => {
     const { result } = render(() => [useMediaCount(), useArtistsCount(), useAlbumsCount()])
     await waitFor(() => expect(result.current).toEqual([2, 2, 2]))
   })
+
+  it('counts are undefined until the library answers, so a full library never looks empty', () => {
+    const { result } = render(() => useMediaCount())
+    expect(result.current).toBeUndefined()
+  })
 })

@@ -27,7 +27,8 @@ const Queue = (props: Props) => {
   
   // PERF: Use count hook instead of loading entire library
   const mediaCount = useMediaCount()
-  const hasCollectionItems = mediaCount > 0
+  // Unknown while the library loads: not empty, so no empty-state flash.
+  const hasCollectionItems = mediaCount !== 0
   // MusicTable loads media for the rows around the viewport when no mediaMap
   // is passed; avoids materializing 10k-track queues.
   const hasSearchableProviders = liveSettings?.providers ?
