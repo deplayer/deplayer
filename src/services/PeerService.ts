@@ -481,6 +481,14 @@ export default class PeerService {
     return mediaFile;
   }
 
+  /** Disconnect from a joined room and forget it. No-op for a room this session never joined. */
+  leaveRoom = async (roomCode: string): Promise<void> => {
+    const roomState = this.rooms.get(roomCode);
+    if (!roomState) return;
+    this.rooms.delete(roomCode);
+    await roomState.room.leave();
+  };
+
   // PUBLIC GETTERS
   // -------------
 

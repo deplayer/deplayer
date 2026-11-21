@@ -55,7 +55,7 @@ const RoomList = ({ peers, rooms, dispatch, onJoinRoom }: Props) => {
   }
 
   const handleLeaveRoom = (roomCode: string) => {
-    dispatch({ type: types.REMOVE_ROOM, room: roomCode })
+    dispatch({ type: types.LEAVE_ROOM_REQUESTED, payload: { roomCode } })
   }
 
   const toggleRoomExpansion = (roomId: string) => {

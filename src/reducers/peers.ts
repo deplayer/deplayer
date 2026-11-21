@@ -46,6 +46,11 @@ interface SetPeerCurrentPlayingAction {
   payload: { data: PeerStatus; peerId: string; roomCode: string };
 }
 
+interface ResetPeerStatusAction {
+  type: typeof types.RESET_PEER_STATUS;
+  roomCode: string;
+}
+
 export default function peers(
   state = initialState,
   action:
@@ -56,6 +61,7 @@ export default function peers(
     | SetStreamingPeerAction
     | PeerStatusReceivedAction
     | SetPeerCurrentPlayingAction
+    | ResetPeerStatusAction
 ): State {
   switch (action.type) {
     case types.UPDATE_PEER_STATUS:
@@ -117,6 +123,10 @@ export default function peers(
           [action.peer.roomCode]: remainingPeers,
         },
       };
+    }
+    case types.RESET_PEER_STATUS: {
+      const otherRooms = Object.fromEntries(Object.entries(state.peers).filter(([roomCode]) => roomCode !== action.roomCode));
+      return { ...state, peers: otherRooms };
     }
     case types.PEER_STATUS_RECEIVED:
       return {
