@@ -89,4 +89,60 @@ describe('useCollectionData', () => {
     })
     expect(allIds).toEqual(['a', 'b'])
   })
+
+  describe('id snapshot fetching', () => {
+    /** The library behind a client that counts id-list queries (COUNT queries excluded). */
+    const counting = () => {
+      let idQueries = 0
+      const client: LibraryClient = {
+        ...lib,
+        query: (sql, binds) => {
+          if (!sql.includes('COUNT(')) idQueries++
+          return lib.query(sql, binds)
+        },
+      }
+      return { client, idQueries: () => idQueries }
+    }
+    const mount = (client: LibraryClient) => renderHook(() => useCollectionData(), { wrapper: libraryWrapper(client) })
+    const settle = async (result: { current: { fetching: boolean; count: number | undefined } }) => {
+      await waitFor(() => expect(result.current.count).toBeDefined())
+      await waitFor(() => expect(result.current.fetching).toBe(false))
+    }
+
+    it('reads the id list once on first mount (the count landing does not refetch it)', async () => {
+      await storeLibraryMedia(lib, [{ id: 'a', title: 'Alpha' }, { id: 'b', title: 'Bravo' }])
+      const { client, idQueries } = counting()
+      const { result } = mount(client)
+      await settle(result)
+      expect(result.current.ids).toEqual(['a', 'b'])
+      expect(idQueries()).toBe(1)
+    })
+
+    it('shows the previous visit at once and does not refetch an unchanged library', async () => {
+      await storeLibraryMedia(lib, [{ id: 'a', title: 'Alpha' }])
+      const { client, idQueries } = counting()
+      const first = mount(client)
+      await settle(first.result)
+      first.unmount()
+
+      const second = mount(client)
+      expect(second.result.current.ids).toEqual(['a'])
+      expect(second.result.current.fetching).toBe(false)
+      await settle(second.result)
+      expect(idQueries()).toBe(1)
+    })
+
+    it('refetches a cached list when the library changed while away', async () => {
+      await storeLibraryMedia(lib, [{ id: 'a', title: 'Alpha' }])
+      const { client } = counting()
+      const first = mount(client)
+      await settle(first.result)
+      first.unmount()
+      await storeLibraryMedia(lib, [{ id: 'b', title: 'Bravo' }])
+
+      const second = mount(client)
+      expect(second.result.current.ids).toEqual(['a'])
+      await waitFor(() => expect(second.result.current.ids).toEqual(['a', 'b']))
+    })
+  })
 })

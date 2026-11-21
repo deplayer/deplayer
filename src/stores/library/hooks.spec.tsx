@@ -90,6 +90,6 @@ describe('useLibraryQuery', () => {
   it('null sql is idle and returns no rows', async () => {
     const lib = await makeTestLibrary()
     const { result } = renderHook(() => useLibraryQuery(idRow, null, [], ['artists']), { wrapper: wrapperFor(lib) })
-    expect(result.current).toEqual({ rows: [], loading: false })
+    expect(result.current).toEqual({ rows: [], loading: false, current: true })
   })
 })

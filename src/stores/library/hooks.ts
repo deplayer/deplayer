@@ -15,9 +15,11 @@ export interface LibraryQueryResult<T> {
   rows: T[]
   /** True until the first result for the current query lands. */
   loading: boolean
+  /** False while `rows` still answer a previous sql/binds (kept to avoid flicker). */
+  current: boolean
 }
 
-const IDLE: LibraryQueryResult<never> = { rows: [], loading: false }
+const IDLE: LibraryQueryResult<never> = { rows: [], loading: false, current: true }
 
 /**
  * Live library query: re-runs when one of `tables` is written. Keeps the
@@ -72,7 +74,7 @@ export function useLibraryQuery<T>(
     }
   }, [client, key, tablesKey])
 
-  return key === null ? IDLE : { rows: state.rows, loading: state.loading }
+  return key === null ? IDLE : { rows: state.rows, loading: state.loading, current: state.key === key }
 }
 
 const MEDIA_ONLY: readonly LibraryTable[] = ['media']
