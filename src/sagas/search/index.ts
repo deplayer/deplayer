@@ -1,22 +1,14 @@
-import {
-  type Effect,
-  call,
-  put,
-  takeLatest,
-  all,
-  fork,
-} from "redux-saga/effects";
+import { call, put, takeLatest, fork, type SagaGenerator } from "typed-redux-saga";
 
 import { push } from "redux-first-history";
 import * as types from "../../constants/ActionTypes";
 import ProvidersService from "../../services/ProvidersService";
 import { getSettingsFromLiveStore } from "../selectors";
 import { storeMediaAction } from "../../stores/livestore/actions/media";
-import { NormalizedMedia } from "../../utils/normalizeMedia";
 
 // Going to search results page
-export function* goToSearchResults(): Generator<Effect, void, unknown> {
-  yield put(push("/search-results"));
+export function* goToSearchResults(): SagaGenerator<void> {
+  yield* put(push("/search-results"));
 }
 
 // Handle every provider as independent thread; each provider's results are
@@ -24,22 +16,22 @@ export function* goToSearchResults(): Generator<Effect, void, unknown> {
 function* performSingleProviderSearch(
   searchTerm: string,
   provider: string
-): Generator<Effect, void, unknown> {
+): SagaGenerator<void> {
   try {
     const settings = getSettingsFromLiveStore();
     const providerService = new ProvidersService(settings);
     
-    const searchResults = (yield call(
+    const searchResults = yield* call(
       providerService.searchForProvider,
       searchTerm,
       provider
-    )) as NormalizedMedia[];
+    );
     if (searchResults && searchResults.length > 0) {
-      yield call(storeMediaAction, searchResults);
+      yield* call(storeMediaAction, searchResults);
     }
   } catch (e: unknown) {
     console.error(`[Search Saga] Error searching provider ${provider}:`, e);
-    yield put({ type: types.SEARCH_REJECTED, message: e instanceof Error ? e.message : String(e) });
+    yield* put({ type: types.SEARCH_REJECTED, message: e instanceof Error ? e.message : String(e) });
   }
 }
 
@@ -51,14 +43,14 @@ type SearchAction = {
 };
 
 // Handling search saga
-export function* search(action: SearchAction): Generator<Effect, void, unknown> {
+export function* search(action: SearchAction): SagaGenerator<void> {
   const searchTerm = action.searchTerm;
   const redirect = !action.noRedirect;
 
   // Get settings from LiveStore
   const settings = getSettingsFromLiveStore();
   if (!settings?.providers) {
-    yield put({ type: types.SEARCH_FINISHED, searchTerm });
+    yield* put({ type: types.SEARCH_FINISHED, searchTerm });
     return;
   }
 
@@ -68,33 +60,28 @@ export function* search(action: SearchAction): Generator<Effect, void, unknown> 
   // Redirect to search results page to show local results immediately
   // (LiveStore hooks will handle displaying local matches)
   if (redirect) {
-    yield call(goToSearchResults);
+    yield* call(goToSearchResults);
   }
 
-  // Then search in providers if any
-  if (enabledProviders.length > 0) {
-    // Fork all provider searches in parallel
-    const searchTasks = enabledProviders.map((provider) => {
-      return fork(performSingleProviderSearch, searchTerm, provider);
-    });
-    
-    yield all(searchTasks);
+  // Then search in providers: fork each one in parallel (non-blocking)
+  for (const provider of enabledProviders) {
+    yield* fork(performSingleProviderSearch, searchTerm, provider);
   }
 
-  yield put({
+  yield* put({
     type: types.SEARCH_FINISHED,
     searchTerm,
   });
   
-  yield put({
+  yield* put({
     type: types.SEND_NOTIFICATION,
     notification: "notifications.search.finished",
   });
 }
 
 // Binding actions to sagas
-function* searchSaga(): Generator<Effect, void, unknown> {
-  yield takeLatest(types.START_SEARCH, search);
+function* searchSaga(): SagaGenerator<void> {
+  yield* takeLatest(types.START_SEARCH, search);
 }
 
 export default searchSaga;

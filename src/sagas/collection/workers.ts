@@ -1,5 +1,5 @@
 // Handling ADD_TO_COLLECTION saga
-import { type Effect, put, call } from "redux-saga/effects";
+import { put, call, type SagaGenerator } from "typed-redux-saga";
 
 import { getLiveStoreInstance } from "../../stores/livestore/accessor";
 import { storeMediaAction, clearCollectionAction, removeMediaAction, trackMediaPlayedAction } from "../../stores/livestore/actions/media";
@@ -9,69 +9,69 @@ import * as types from "../../constants/ActionTypes";
 
 import { NormalizedMedia } from "../../utils/normalizeMedia";
 
-export function* saveToDbWorker(data: Array<NormalizedMedia>): Generator<Effect, void, unknown> {
+export function* saveToDbWorker(data: Array<NormalizedMedia>): SagaGenerator<void> {
   try {
     if (data.length > 0) {
       logger.debug(`Saving ${data.length} media items to the library...`);
-      yield call(storeMediaAction, data);
+      yield* call(storeMediaAction, data);
     }
     
-    yield put({ type: types.SAVE_COLLECTION_FULLFILLED });
+    yield* put({ type: types.SAVE_COLLECTION_FULLFILLED });
   } catch (e: unknown) {
     logger.log("settings-saga", "addToCollection", e);
-    yield put({ type: types.SAVE_COLLECTION_FAILED, error: e instanceof Error ? e.message : String(e) });
+    yield* put({ type: types.SAVE_COLLECTION_FAILED, error: e instanceof Error ? e.message : String(e) });
   }
 }
 
 // Handling REMOVE_FROM_COLLECTION saga
-export function* removeFromDbWorker(action: { type: string; data: string[] }): Generator<Effect, void, unknown> {
+export function* removeFromDbWorker(action: { type: string; data: string[] }): SagaGenerator<void> {
   try {
     if (action.data && action.data.length > 0) {
-      yield call(removeMediaAction, action.data);
+      yield* call(removeMediaAction, action.data);
     }
     
-    yield put({
+    yield* put({
       type: types.REMOVE_FROM_COLLECTION_FULFILLED,
       data: action.data,
     });
   } catch (e: unknown) {
-    yield put({
+    yield* put({
       type: types.REMOVE_FROM_COLLECTION_REJECTED,
       message: e instanceof Error ? e.message : String(e),
     });
   }
 }
 
-export function* deleteCollectionWorker(): Generator<Effect, void, unknown> {
+export function* deleteCollectionWorker(): SagaGenerator<void> {
   try {
-    yield call(clearCollectionAction);
-    yield put({ type: types.REMOVE_FROM_COLLECTION_FULFILLED });
-    yield put({ type: types.CLEAR_COLLECTION });
-    yield put({ type: types.CLEAR_QUEUE });
-    yield put({
+    yield* call(clearCollectionAction);
+    yield* put({ type: types.REMOVE_FROM_COLLECTION_FULFILLED });
+    yield* put({ type: types.CLEAR_COLLECTION });
+    yield* put({ type: types.CLEAR_QUEUE });
+    yield* put({
       type: types.SEND_NOTIFICATION,
       notification: "notifications.collection_deleted",
     });
   } catch (e: unknown) {
-    yield put({
+    yield* put({
       type: types.REMOVE_FROM_COLLECTION_REJECTED,
       message: e instanceof Error ? e.message : String(e),
     });
   }
 }
 
-export function* exportCollectionWorker(): Generator<Effect, void, unknown> {
+export function* exportCollectionWorker(): SagaGenerator<void> {
   try {
     // Note: Export functionality temporarily disabled
     // Will be re-implemented using LiveStore queries
     logger.warn("exportCollectionWorker is not yet implemented for LiveStore");
     throw new Error("Export collection is temporarily unavailable");
   } catch (e: unknown) {
-    yield put({ type: types.EXPORT_COLLECTION_REJECTED, message: e instanceof Error ? e.message : String(e) });
+    yield* put({ type: types.EXPORT_COLLECTION_REJECTED, message: e instanceof Error ? e.message : String(e) });
   }
 }
 
-export function* importCollectionWorker(): Generator<Effect, void, unknown> {
+export function* importCollectionWorker(): SagaGenerator<void> {
   try {
     // Note: Import functionality temporarily disabled
     // Will be re-implemented using LiveStore actions
@@ -79,14 +79,14 @@ export function* importCollectionWorker(): Generator<Effect, void, unknown> {
     throw new Error("Import collection is temporarily unavailable");
   } catch (e: unknown) {
     logger.log("settings-saga", "importingCollection", e);
-    yield put({ type: types.IMPORT_COLLECTION_FINISHED, result: { error: e instanceof Error ? e.message : String(e) } });
+    yield* put({ type: types.IMPORT_COLLECTION_FINISHED, result: { error: e instanceof Error ? e.message : String(e) } });
   }
 }
 
 export function* trackSongPlayed(action: {
   type: string;
   songId: string;
-}): Generator<Effect, void, unknown> {
+}): SagaGenerator<void> {
   try {
     // Track in LiveStore (single source of truth)
     const liveStore = getLiveStoreInstance();
@@ -95,10 +95,10 @@ export function* trackSongPlayed(action: {
     }
     
     logger.debug(`Tracking play for song ${action.songId} in LiveStore...`);
-    yield call(trackMediaPlayedAction, liveStore, action.songId);
+    yield* call(trackMediaPlayedAction, liveStore, action.songId);
     logger.debug("Play count tracked in LiveStore successfully");
     
-    yield put({ type: "SONG_SAVED" });
+    yield* put({ type: "SONG_SAVED" });
     // Note: UPDATE_MEDIA dispatch removed - LiveStore handles reactive updates
   } catch (e: unknown) {
     logger.error(`Failed to track song play for ${action.songId}:`, e);

@@ -1,4 +1,4 @@
-import { type Effect, call, put, takeLatest } from 'redux-saga/effects'
+import { call, put, takeLatest, type SagaGenerator } from 'typed-redux-saga'
 import * as types from '../../constants/ActionTypes'
 import { getSongByIdFromLiveStore, getSettingsFromLiveStore } from './../selectors'
 import MusicbrainzProvider from '../../providers/MusicbrainzProvider'
@@ -10,18 +10,16 @@ import { storeMediaAction } from '../../stores/livestore/actions/media'
 import { tables } from '../../stores/livestore/schema'
 import ProvidersService from '../../services/ProvidersService'
 import { IMusicProvider } from '../../providers/IMusicProvider'
-import type { MediaRow } from '../../types/media'
-import type { NormalizedMedia } from '../../utils/normalizeMedia'
 
 const logger = createLogger({ namespace: 'artist-saga' })
 
 // Simplified artist metadata fetching (no persistence for now)
-function* loadMoreArtistSongsFromProvider(action: { type: string; artist: { name: string } }): Generator<Effect, void, unknown> {
+function* loadMoreArtistSongsFromProvider(action: { type: string; artist: { name: string } }): SagaGenerator<void> {
   // Clear existing artist metadata first
-  yield put({ type: types.CLEAR_ARTIST_METADATA })
+  yield* put({ type: types.CLEAR_ARTIST_METADATA })
 
   // First dispatch search action to load more songs
-  yield put({ type: types.START_SEARCH, searchTerm: action.artist.name, noRedirect: true })
+  yield* put({ type: types.START_SEARCH, searchTerm: action.artist.name, noRedirect: true })
 
   // Then fetch artist metadata from MusicBrainz
   const settings = getSettingsFromLiveStore()
@@ -32,10 +30,10 @@ function* loadMoreArtistSongsFromProvider(action: { type: string; artist: { name
     // Fetch from MusicBrainz directly if enabled
     if (settings.providers.musicbrainz?.enabled) {
       const mbProvider = new MusicbrainzProvider(settings.providers.musicbrainz || {}, 'musicbrainz')
-      const artistMetadata = yield call([mbProvider, 'searchArtistInfo'], artistName)
+      const artistMetadata = yield* call([mbProvider, 'searchArtistInfo'], artistName)
       
       if (artistMetadata) {
-        yield put({ type: types.RECEIVE_ARTIST_METADATA, data: artistMetadata })
+        yield* put({ type: types.RECEIVE_ARTIST_METADATA, data: artistMetadata })
       }
     }
   } catch (error) {
@@ -43,8 +41,8 @@ function* loadMoreArtistSongsFromProvider(action: { type: string; artist: { name
   }
 }
 
-export function* fetchSongMetadata(action: { type: string; songId: string }): Generator<Effect, void, unknown> {
-  const song = (yield call(getSongByIdFromLiveStore, action.songId)) as MediaRow | null
+export function* fetchSongMetadata(action: { type: string; songId: string }): SagaGenerator<void> {
+  const song = yield* call(getSongByIdFromLiveStore, action.songId)
   if (!song) {
     logger.error('Song not found:', action.songId)
     return
@@ -70,7 +68,7 @@ export function* fetchSongMetadata(action: { type: string; songId: string }): Ge
     // If not in LiveStore, try to fetch from API
     const mbProvider = new LyricsovhProvider()
     try {
-      const response = (yield call([mbProvider, 'searchLyrics'], song)) as { lyrics: string } | null
+      const response = yield* call([mbProvider, 'searchLyrics'], song)
       logger.debug('API Response:', response)
       
       if (!response || !response.lyrics) {
@@ -78,7 +76,7 @@ export function* fetchSongMetadata(action: { type: string; songId: string }): Ge
       }
 
       // Save to LiveStore
-      yield call(() => addLyricsAction(liveStore, song.id, response.lyrics, 'lyrics.ovh'))
+      yield* call(() => addLyricsAction(liveStore, song.id, response.lyrics, 'lyrics.ovh'))
       logger.debug('Lyrics saved to LiveStore')
     } catch (apiError: unknown) {
       logger.error('API Error:', apiError)
@@ -90,7 +88,7 @@ export function* fetchSongMetadata(action: { type: string; songId: string }): Ge
 }
 
 // Fetch songs for an artist from all enabled providers
-function* fetchArtistSongsFromProvider(action: { type: string; artist: { name: string } }): Generator<Effect, void, unknown> {
+function* fetchArtistSongsFromProvider(action: { type: string; artist: { name: string } }): SagaGenerator<void> {
   const artistName = action.artist?.name
   if (!artistName) {
     logger.debug('No artist name provided')
@@ -112,11 +110,11 @@ function* fetchArtistSongsFromProvider(action: { type: string; artist: { name: s
       if (provider.getArtistSongs) {
         try {
           logger.debug(`Fetching songs for ${artistName} from ${provider.providerKey}`)
-          const songs = (yield call([provider, provider.getArtistSongs], artistName)) as NormalizedMedia[] | undefined
+          const songs = yield* call([provider, provider.getArtistSongs], artistName)
 
           if (songs && songs.length > 0) {
             logger.debug(`Found ${songs.length} songs, merging into LiveStore`)
-            yield call(storeMediaAction, songs)
+            yield* call(storeMediaAction, songs)
           }
         } catch (error) {
           // Silent failure - just log and continue to next provider
@@ -130,10 +128,10 @@ function* fetchArtistSongsFromProvider(action: { type: string; artist: { name: s
 }
 
 // Binding actions to sagas
-function* artistSaga(): Generator<Effect, void, unknown> {
-  yield takeLatest(types.LOAD_ARTIST, loadMoreArtistSongsFromProvider)
-  yield takeLatest(types.FETCH_ARTIST_SONGS, fetchArtistSongsFromProvider)
-  yield takeLatest(types.FETCH_LYRICS, fetchSongMetadata)
+function* artistSaga(): SagaGenerator<void> {
+  yield* takeLatest(types.LOAD_ARTIST, loadMoreArtistSongsFromProvider)
+  yield* takeLatest(types.FETCH_ARTIST_SONGS, fetchArtistSongsFromProvider)
+  yield* takeLatest(types.FETCH_LYRICS, fetchSongMetadata)
 }
 
 export default artistSaga

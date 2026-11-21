@@ -1,5 +1,4 @@
-import { call, takeEvery, takeLatest } from 'redux-saga/effects'
-import type { SagaIterator } from 'redux-saga'
+import { call, takeEvery, takeLatest, type SagaGenerator } from 'typed-redux-saga'
 import type { Store } from 'redux'
 import { queryDb } from '@livestore/livestore'
 import { toast } from 'react-toastify'
@@ -22,7 +21,7 @@ const readSettings = async (): Promise<SettingsShape> => {
 }
 
 /** Radio and Autoplay: START_RADIO starts one; track starts and idles keep it going. */
-function* radioSaga(store: Store): SagaIterator {
+function* radioSaga(store: Store): SagaGenerator<void> {
   const controller = new RadioController({
     getStore: getLiveStoreInstance,
     getSettings: readSettings,
@@ -31,14 +30,14 @@ function* radioSaga(store: Store): SagaIterator {
     notify: (key) => toast.info(I18n.t(key)),
     isPlaying: () => Boolean((store.getState() as State).player?.playing),
   })
-  yield takeLatest(types.START_RADIO, function* ({ seed }: { type: string; seed: RadioSeed }) {
-    yield call(() => controller.start(seed))
+  yield* takeLatest(types.START_RADIO, function* ({ seed }: { type: string; seed: RadioSeed }) {
+    yield* call(() => controller.start(seed))
   })
-  yield takeEvery(types.TRACK_STARTED, function* () {
-    yield call(() => controller.onTrackStarted())
+  yield* takeEvery(types.TRACK_STARTED, function* () {
+    yield* call(() => controller.onTrackStarted())
   })
-  yield takeEvery(types.PLAYBACK_IDLE, function* ({ reason }: { type: string; reason?: string }) {
-    yield call(() => controller.onIdle(reason))
+  yield* takeEvery(types.PLAYBACK_IDLE, function* ({ reason }: { type: string; reason?: string }) {
+    yield* call(() => controller.onIdle(reason))
   })
 }
 

@@ -1,6 +1,5 @@
 import { I18n } from 'react-redux-i18n'
-import { takeLatest } from 'redux-saga/effects'
-import type { SagaIterator } from 'redux-saga'
+import { takeLatest, type SagaGenerator } from 'typed-redux-saga'
 
 import type { MediaRow } from '../types/media'
 import * as types from '../constants/ActionTypes'
@@ -13,8 +12,8 @@ function setDocumentTitle({ media }: { type: string; media: MediaRow }): void {
 }
 
 // Binding actions to sagas
-function* titleSaga(): SagaIterator {
-  yield takeLatest(types.TRACK_STARTED, setDocumentTitle)
+function* titleSaga(): SagaGenerator<void> {
+  yield* takeLatest(types.TRACK_STARTED, setDocumentTitle)
 }
 
 export default titleSaga

@@ -1,18 +1,17 @@
-import { type Effect, takeLatest, call, select } from 'redux-saga/effects'
+import { takeLatest, call, select, type SagaGenerator } from 'typed-redux-saga'
 
 import WakeLock from '../services/wakeLock'
 import logger from '../utils/logger'
 import * as types from '../constants/ActionTypes'
 import { getPlayer } from './selectors'
-import type { State } from '../reducers'
 
 // Handling START_PLAYING saga
-function* startWakeLock(): Generator<Effect, void, unknown> {
-  const player = (yield select(getPlayer)) as State['player']
+function* startWakeLock(): SagaGenerator<void> {
+  const player = yield* select(getPlayer)
 
   if (player.playing) {
     try {
-      yield call(WakeLock.requestWakeLock)
+      yield* call(WakeLock.requestWakeLock)
     } catch (e) {
       logger.log('error setting WakeLock', e)
     }
@@ -20,12 +19,12 @@ function* startWakeLock(): Generator<Effect, void, unknown> {
 }
 
 // Handling START_PLAYING saga
-function* stopWakeLock(): Generator<Effect, void, unknown> {
-  const player = (yield select(getPlayer)) as State['player']
+function* stopWakeLock(): SagaGenerator<void> {
+  const player = yield* select(getPlayer)
 
   if (!player.playing) {
     try {
-      yield call(WakeLock.releaseWakeLock)
+      yield* call(WakeLock.releaseWakeLock)
     } catch (e) {
       logger.log('error disabling WakeLock', e)
     }
@@ -34,10 +33,10 @@ function* stopWakeLock(): Generator<Effect, void, unknown> {
 
 
 // Binding actions to sagas
-function* wakeLockSaga(): Generator<Effect, void, unknown> {
-  yield takeLatest(types.START_PLAYING, startWakeLock)
-  yield takeLatest(types.PAUSE_PLAYING, stopWakeLock)
-  yield takeLatest(types.STOP_PLAYING, stopWakeLock)
+function* wakeLockSaga(): SagaGenerator<void> {
+  yield* takeLatest(types.START_PLAYING, startWakeLock)
+  yield* takeLatest(types.PAUSE_PLAYING, stopWakeLock)
+  yield* takeLatest(types.STOP_PLAYING, stopWakeLock)
 }
 
 export default wakeLockSaga

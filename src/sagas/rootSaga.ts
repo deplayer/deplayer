@@ -1,4 +1,4 @@
-import { all } from "redux-saga/effects";
+import { all, type SagaGenerator } from "typed-redux-saga";
 import { Store } from "redux";
 
 import artistSaga from "./artist";
@@ -13,8 +13,8 @@ import roomSaga from "./peer/roomSaga";
 import scrobbleSaga from "./scrobble";
 import radioSaga from "./radio";
 
-function* rootSaga(store: Store) {
-  yield all([
+function* rootSaga(store: Store): SagaGenerator<void> {
+  yield* all([
     artistSaga(),
     collectionSaga(),
     mediaSessionSaga(store),

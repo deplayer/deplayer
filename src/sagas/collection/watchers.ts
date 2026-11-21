@@ -1,6 +1,5 @@
-import { type Effect, actionChannel, fork, take, put } from "redux-saga/effects";
+import { actionChannel, fork, take, put, type SagaGenerator } from "typed-redux-saga";
 
-import type { Channel } from "redux-saga";
 import type { NormalizedMedia } from "../../utils/normalizeMedia";
 import { saveToDbWorker } from "./workers";
 import { getLiveStoreInstance } from "../../stores/livestore/accessor";
@@ -10,29 +9,31 @@ import { createLogger } from "../../utils/logger";
 
 const logger = createLogger({ namespace: "collection-watchers" });
 
-export function* addToCollectionWatcher(): Generator<Effect, void, unknown> {
-  const handleChannel = (yield actionChannel(types.ADD_TO_COLLECTION)) as Channel<{ data: Array<NormalizedMedia> }>;
+type AddToCollectionAction = { type: typeof types.ADD_TO_COLLECTION; data: Array<NormalizedMedia> };
+
+export function* addToCollectionWatcher(): SagaGenerator<void> {
+  const handleChannel = yield* actionChannel<AddToCollectionAction>(types.ADD_TO_COLLECTION);
 
   while (true) {
-    const { data } = (yield take(handleChannel)) as { data: Array<NormalizedMedia> };
+    const { data } = yield* take(handleChannel);
 
     try {
-      yield fork(saveToDbWorker, data);
-      yield take([
+      yield* fork(saveToDbWorker, data);
+      yield* take([
         types.SAVE_COLLECTION_FULLFILLED,
         types.SAVE_COLLECTION_FAILED,
       ]);
-      yield put({ type: types.RECEIVE_COLLECTION_FINISHED });
+      yield* put({ type: types.RECEIVE_COLLECTION_FINISHED });
     } catch (error) {
-      yield put({ type: "ADD_TO_COLLECTION_HANDLER_FAILED", error });
+      yield* put({ type: "ADD_TO_COLLECTION_HANDLER_FAILED", error });
     }
   }
 }
 
 // Application initialization routines
-export function* initializeWatcher(): Generator<Effect, void, unknown> {
+export function* initializeWatcher(): SagaGenerator<void> {
   while (true) {
-    yield take(types.INITIALIZE);
+    yield* take(types.INITIALIZE);
     
     try {
       logger.info("Starting application initialization...");
@@ -46,7 +47,7 @@ export function* initializeWatcher(): Generator<Effect, void, unknown> {
       
       // Initialize settings via LiveStore (non-blocking)
       logger.debug("Initializing LiveStore settings...");
-      yield fork(() => initializeSettingsAction(liveStore));
+      yield* fork(() => initializeSettingsAction(liveStore));
       
       // That's it! LiveStore handles:
       // - Database initialization (wa-sqlite)
@@ -58,12 +59,12 @@ export function* initializeWatcher(): Generator<Effect, void, unknown> {
       // Flip uiStore flags before the action stream so saga consumers and
       // ready-gated UI (JoinRoom) react with the store already settled.
       logger.info("Dispatching INITIALIZED action");
-      yield put({ type: types.INITIALIZED });
+      yield* put({ type: types.INITIALIZED });
       logger.info("Initialization complete");
       
     } catch (error: unknown) {
       logger.error("Initialization failed:", error);
-      yield put({
+      yield* put({
         type: types.SEND_NOTIFICATION,
         notification: `Failed to initialize: ${error instanceof Error ? error.message : 'Unknown error'}`,
         level: "error",

@@ -1,11 +1,9 @@
-import { type Effect, call, takeLatest, takeEvery, put, select } from 'redux-saga/effects'
+import { call, takeLatest, takeEvery, put, select, type SagaGenerator } from 'typed-redux-saga'
 import screenfull from 'screenfull'
-import { push } from "redux-first-history"
+import { push, type RouterState } from "redux-first-history"
 import type { Dispatch } from 'redux'
-import type { State } from '../../reducers'
 import type { MediaRow } from '../../types/media'
 import type { Store } from 'redux'
-import type { SagaIterator } from 'redux-saga'
 
 import {
   getPlayer,
@@ -75,8 +73,8 @@ export interface PlaySongFromAction {
 // Saga handlers — thin adapters around PlaybackController
 // ---------------------------------------------------------------------------
 
-export function* setCurrentPlaying(action: SetCurrentPlayingAction): Generator<Effect, void, unknown> {
-  const result = yield* callController(() =>
+export function* setCurrentPlaying(action: SetCurrentPlayingAction): SagaGenerator<void> {
+  const result = yield* call(() =>
     getController().playCurrent(action.songId, {
       media: action.media,
       streamUri: action.url,
@@ -85,8 +83,8 @@ export function* setCurrentPlaying(action: SetCurrentPlayingAction): Generator<E
   logResult(result, 'setCurrentPlaying')
 }
 
-export function* handlePlayList(action: PlayListAction): Generator<Effect, void, unknown> {
-  const result = yield* callController(() =>
+export function* handlePlayList(action: PlayListAction): SagaGenerator<void> {
+  const result = yield* call(() =>
     getController().playList(
       action.trackIds,
       action.startFromId,
@@ -96,92 +94,87 @@ export function* handlePlayList(action: PlayListAction): Generator<Effect, void,
   logResult(result, 'playList')
 }
 
-function* handlePlaySong(action: PlaySongAction): Generator<Effect, void, unknown> {
-  const result = yield* callController(() =>
+function* handlePlaySong(action: PlaySongAction): SagaGenerator<void> {
+  const result = yield* call(() =>
     getController().playSong(action.songId, action.contextIds)
   )
   logResult(result, 'playSong')
 }
 
-export function* handlePlaySongFrom(action: PlaySongFromAction): SagaIterator {
-  const result = yield* callController(() =>
+export function* handlePlaySongFrom(action: PlaySongFromAction): SagaGenerator<void> {
+  const result = yield* call(() =>
     getController().playSong(action.songId, undefined, { providerIndex: action.providerIndex })
   )
   logResult(result, 'playSongFrom')
 }
 
-function* handlePlayNext(): Generator<Effect, void, unknown> {
-  const result = yield* callController(() => getController().next())
+function* handlePlayNext(): SagaGenerator<void> {
+  const result = yield* call(() => getController().next())
   logResult(result, 'playNext')
 }
 
-function* handlePlayPrev(): Generator<Effect, void, unknown> {
-  const result = yield* callController(() => getController().previous())
+function* handlePlayPrev(): SagaGenerator<void> {
+  const result = yield* call(() => getController().previous())
   logResult(result, 'playPrev')
 }
 
-function* handleError(): Generator<Effect, void, unknown> {
-  yield put({ type: types.REGISTER_PLAYER_ERROR })
+function* handleError(): SagaGenerator<void> {
+  yield* put({ type: types.REGISTER_PLAYER_ERROR })
 
-  const player = (yield select(getPlayer)) as State['player']
-  const result = yield* callController(() => getController().retry(player.errorCount))
+  const player = yield* select(getPlayer)
+  const result = yield* call(() => getController().retry(player.errorCount))
   logResult(result, 'playError')
 }
 
-function* goToViewPage(action: { type: string; song?: string }): Generator<Effect, void, unknown> {
-  const state = (yield select()) as { router: { location: { pathname: string } } }
+function* goToViewPage(action: { type: string; song?: string }): SagaGenerator<void> {
+  const pathname = yield* select((state: { router: RouterState }) => state.router.location?.pathname)
 
-  if (!state.router.location.pathname.match(/^\/song.*?$/)) {
+  if (!pathname?.match(/^\/song.*?$/)) {
     return
   }
 
   // Use the action's song ID when present; fall back to LiveStore lookup
-  const songId = action.song || ((yield call(getCurrentSongFromLiveStore)) as MediaRow | null)
+  const songId = action.song || (yield* call(getCurrentSongFromLiveStore))?.id
 
   if (songId) {
-    yield put(push(routes.songView(songId as string)))
+    yield* put(push(routes.songView(songId)))
   }
 }
 
-function* handleFullscreen(): Generator<Effect, void, unknown> {
-  const player = (yield select(getPlayer)) as State['player']
+function* handleFullscreen(): SagaGenerator<void> {
+  const player = yield* select(getPlayer)
 
   if (!screenfull.isEnabled) {
     return
   }
 
   if (player.fullscreen) {
-    yield call(() => useUIStore.getState().toggleSidebar(false))
-    yield call(() => screenfull.request())
+    yield* call(() => useUIStore.getState().toggleSidebar(false))
+    yield* call(() => screenfull.request())
   } else {
-    yield call(() => screenfull.exit())
+    yield* call(() => screenfull.exit())
   }
 }
 
-function* handlePlayRequest(): Generator<Effect, void, unknown> {
+function* handlePlayRequest(): SagaGenerator<void> {
   try {
-    yield call(() => getController().play())
+    yield* call(() => getController().play())
   } catch (error) {
     console.error('[Player Saga] play() failed:', error)
   }
 }
 
-function* handlePauseRequest(): Generator<Effect, void, unknown> {
-  yield call(() => getController().pause())
+function* handlePauseRequest(): SagaGenerator<void> {
+  yield* call(() => getController().pause())
 }
 
-function* handleToggleRequest(): Generator<Effect, void, unknown> {
-  yield call(() => getController().toggle())
+function* handleToggleRequest(): SagaGenerator<void> {
+  yield* call(() => getController().toggle())
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Typed wrapper around yield call() for PlaybackController methods. */
-function* callController<T>(fn: () => Promise<T>): Generator<Effect, T, unknown> {
-  return (yield call(fn)) as T
-}
 
 function logResult(result: PlaybackResult, caller: string): void {
   if (result.status === 'idle') {
@@ -193,7 +186,7 @@ function logResult(result: PlaybackResult, caller: string): void {
 // Saga entry point
 // ---------------------------------------------------------------------------
 
-function* playerSaga(store: Store): Generator<Effect, void, unknown> {
+function* playerSaga(store: Store): SagaGenerator<void> {
   // Construct the controller with production dependencies
   controller = new PlaybackController({
     data: createLiveStorePlaybackDataPort(getLiveStoreInstance),
@@ -204,18 +197,18 @@ function* playerSaga(store: Store): Generator<Effect, void, unknown> {
   })
 
   // Bind action handlers
-  yield takeLatest(types.SET_CURRENT_PLAYING, setCurrentPlaying)
-  yield takeEvery(types.PLAY_ERROR, handleError)
-  yield takeLatest(types.PLAY_NEXT, handlePlayNext)
-  yield takeLatest(types.PLAY_PREV, handlePlayPrev)
-  yield takeLatest(types.TOGGLE_FULL_SCREEN, handleFullscreen)
-  yield takeLatest(types.PUSH_TO_VIEW, goToViewPage)
-  yield takeLatest(types.PLAY_LIST, handlePlayList)
-  yield takeLatest(types.PLAY_SONG, handlePlaySong)
-  yield takeLatest(types.PLAY_SONG_FROM, handlePlaySongFrom)
-  yield takeLatest(types.PLAYBACK_PLAY_REQUESTED, handlePlayRequest)
-  yield takeLatest(types.PLAYBACK_PAUSE_REQUESTED, handlePauseRequest)
-  yield takeLatest(types.PLAYBACK_TOGGLE_REQUESTED, handleToggleRequest)
+  yield* takeLatest(types.SET_CURRENT_PLAYING, setCurrentPlaying)
+  yield* takeEvery(types.PLAY_ERROR, handleError)
+  yield* takeLatest(types.PLAY_NEXT, handlePlayNext)
+  yield* takeLatest(types.PLAY_PREV, handlePlayPrev)
+  yield* takeLatest(types.TOGGLE_FULL_SCREEN, handleFullscreen)
+  yield* takeLatest(types.PUSH_TO_VIEW, goToViewPage)
+  yield* takeLatest(types.PLAY_LIST, handlePlayList)
+  yield* takeLatest(types.PLAY_SONG, handlePlaySong)
+  yield* takeLatest(types.PLAY_SONG_FROM, handlePlaySongFrom)
+  yield* takeLatest(types.PLAYBACK_PLAY_REQUESTED, handlePlayRequest)
+  yield* takeLatest(types.PLAYBACK_PAUSE_REQUESTED, handlePauseRequest)
+  yield* takeLatest(types.PLAYBACK_TOGGLE_REQUESTED, handleToggleRequest)
 }
 
 export default playerSaga

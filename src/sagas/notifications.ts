@@ -1,17 +1,16 @@
-import { takeLatest, call } from 'redux-saga/effects'
-import type { SagaIterator } from 'redux-saga'
+import { takeLatest, call, type SagaGenerator } from 'typed-redux-saga'
 
 import NotificatoinService from '../services/NotificationService'
 import * as types from '../constants/ActionTypes'
 
-function* setupNotifications(): SagaIterator {
+function* setupNotifications(): SagaGenerator<void> {
   const notificationService = new NotificatoinService()
-  yield call(notificationService.requestPermission)
+  yield* call(notificationService.requestPermission)
 }
 
 // Binding actions to sagas
-function* notificationSaga(): SagaIterator {
-  yield takeLatest(types.INITIALIZED, setupNotifications)
+function* notificationSaga(): SagaGenerator<void> {
+  yield* takeLatest(types.INITIALIZED, setupNotifications)
 }
 
 export default notificationSaga
