@@ -164,34 +164,27 @@ export function resolveCurrentPlayingSongId(
   const store = liveStore()
   if (!store) return null
 
-  const result = store.query({
-    query: `SELECT currentTrackId, currentPlaying, shuffle, randomOrder FROM queue WHERE id = ?`,
-    // Positional array bind — object-form binds are mangled into named
-    // params and never reach the placeholder (livestore-bind-contract.spec).
-    bindValues: ['default'],
-  }) as Array<{
-    currentPlaying?: number | null
-    currentTrackId?: string | null
-    shuffle?: boolean
-    randomOrder?: unknown
-  }>
-
-  const row = result[0]
+  const [row] = store.query(
+    tables.queue.select('currentTrackId', 'currentPlaying', 'shuffle', 'randomOrder').where('id', '=', 'default').limit(1),
+  )
   if (!row) return null
-  const currentTrackId = row.currentTrackId ?? null
-  if (currentTrackId) return currentTrackId
+  if (row.currentTrackId) return row.currentTrackId
 
   const currentPlaying = row.currentPlaying
-  if (currentPlaying === null || currentPlaying === undefined) return null
+  if (currentPlaying === null) return null
 
   // currentPlaying indexes the active list; the rows are the ordered list.
   const index = activeIndexToOrderedIndex(
     storedPermutation(row.shuffle, row.randomOrder),
     currentPlaying,
   )
-  const item = store.query({
-    query: 'SELECT trackId FROM queue_items WHERE queueId = ? AND list = ? AND position = ?',
-    bindValues: ['default', ORDERED_LIST, index],
-  }) as Array<{ trackId?: string | null }>
-  return item[0]?.trackId ?? null
+  const [trackId] = store.query(
+    tables.queueItems
+      .select('trackId')
+      .where('queueId', '=', 'default')
+      .where('list', '=', ORDERED_LIST)
+      .where('position', '=', index)
+      .limit(1),
+  )
+  return trackId ?? null
 }

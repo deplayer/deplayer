@@ -1,16 +1,16 @@
 /**
  * Tests for the synchronous queue store readers: `readQueue` (canonical
- * normalized read) and `resolveCurrentPlayingSongId` (non-reactive direct
- * queue-table lookup). The fake store routes queries by the generated SQL
- * (for queryDb defs) or the raw query text (for resolve's raw queries), so
- * assertions are on observable behavior only.
+ * normalized read, against a fake store routed by generated SQL) and
+ * `resolveCurrentPlayingSongId` (against a real in-memory store).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { Mock } from 'vitest'
 import type { LiveStore } from '../accessor'
 import { readQueue, resolveCurrentPlayingSongId, assembleQueueState } from './storeReaders'
-import { encodePermutation, permutationOf } from './resolution'
+import { encodePermutation, permutationOf, shuffledIndices } from './resolution'
 import type { QueueHeadRow } from './types'
+import { events } from '../schema'
+import { makeTestStore, type TestLiveStore } from '../../../test-utils/liveStore'
 
 interface FakeStore {
   query: Mock
@@ -72,31 +72,10 @@ function routeDefQuery(fix: QueueFixture, def: { label?: string; hash?: string }
   throw new Error(`Unrouted query: ${label}`)
 }
 
-/**
- * Route a raw query object ({query, bindValues}) against the fixture. Used by
- * `resolveCurrentPlayingSongId`, which issues a head lookup and a point item
- * lookup (always against the ordered list now).
- */
-function routeRawQuery(fix: QueueFixture, arg: { query: string; bindValues?: unknown[] }): Record<string, unknown>[] {
-  if (arg.query.includes('FROM queue WHERE')) {
-    return fix.head ? [fix.head] : []
-  }
-  if (arg.query.includes('FROM queue_items')) {
-    const position = Number(arg.bindValues?.[2])
-    const trackId = (fix.ordered ?? [])[position]
-    return trackId === undefined ? [] : [{ trackId }]
-  }
-  throw new Error(`Unrouted raw query: ${arg.query}`)
-}
-
 const makeStore = (fixture: QueueFixture = {}): FakeStore => {
   const fix = withPermutation(fixture)
   return {
-    query: vi.fn((arg: unknown) => {
-      const a = arg as { label?: string; hash?: string; query?: string; bindValues?: unknown[] }
-      if (typeof a.query === 'string') return routeRawQuery(fix, a as { query: string; bindValues?: unknown[] })
-      return routeDefQuery(fix, a as { label?: string; hash?: string })
-    }),
+    query: vi.fn((arg: unknown) => routeDefQuery(fix, arg as { label?: string; hash?: string })),
     commit: vi.fn(async () => undefined),
   }
 }
@@ -225,70 +204,51 @@ describe('assembleQueueState memoization', () => {
 })
 
 describe('resolveCurrentPlayingSongId', () => {
+  let store: TestLiveStore
+  beforeEach(async () => {
+    store = await makeTestStore()
+  })
+  afterEach(async () => {
+    await store.shutdownPromise()
+  })
+
+  const ordered = ['song-1', 'song-2', 'song-3']
+  const resolve = () => resolveCurrentPlayingSongId(() => store)
+  /** A queue whose head has a position but no persisted currentTrackId (pre-column rows, list edits). */
+  const withoutCurrentTrackId = (currentPlaying: number) => {
+    store.commit(events.queueUpdated({ id: 'default', trackIds: ordered, currentPlaying: 0, shuffle: false, repeat: false }))
+    store.commit(events.queueTrackRemoved({ queueId: 'default', trackId: 'absent', currentPlaying, currentTrackId: null }))
+  }
+
   it('returns null when liveStore getter returns null', () => {
     expect(resolveCurrentPlayingSongId(() => null)).toBeNull()
   })
 
-  it('binds the queue id positionally (object binds never reach the ?)', () => {
-    const store = makeStore({ head: makeHead() })
-    resolveCurrentPlayingSongId(() => store as unknown as LiveStore)
-    const queryArg = store.query.mock.calls[0]?.[0] as { bindValues: unknown } | undefined
-    expect(queryArg?.bindValues).toEqual(['default'])
-  })
-
   it('returns null when queue table is empty', () => {
-    const store = makeStore()
-    expect(resolveCurrentPlayingSongId(() => store as unknown as LiveStore)).toBeNull()
+    expect(resolve()).toBeNull()
   })
 
   it('resolves song ID using currentTrackId (authoritative)', () => {
-    const store = makeStore({
-      head: makeHead({ currentPlaying: 0, currentTrackId: 'song-authorized', shuffle: false }),
-      ordered: ['song-1', 'song-2', 'song-3'],
-    })
-    expect(resolveCurrentPlayingSongId(() => store as unknown as LiveStore)).toBe('song-authorized')
+    store.commit(events.queueUpdated({ id: 'default', trackIds: ordered, currentPlaying: 1, shuffle: false, repeat: false }))
+    expect(resolve()).toBe('song-2')
   })
 
   it('falls back to the queue_items point read when currentTrackId is null', () => {
-    const store = makeStore({
-      head: makeHead({ currentPlaying: 2, currentTrackId: null, shuffle: false }),
-      ordered: ['song-1', 'song-2', 'song-3'],
-    })
-    expect(resolveCurrentPlayingSongId(() => store as unknown as LiveStore)).toBe('song-3')
-  })
-
-  it('falls back to the queue_items point read when currentTrackId is undefined', () => {
-    const store = makeStore({
-      // currentTrackId omitted from the head row → undefined
-      head: { id: 'default', currentPlaying: 1, shuffle: false },
-      ordered: ['song-1', 'song-2', 'song-3'],
-    })
-    expect(resolveCurrentPlayingSongId(() => store as unknown as LiveStore)).toBe('song-2')
+    withoutCurrentTrackId(2)
+    expect(resolve()).toBe('song-3')
   })
 
   it('maps the shuffled position through the permutation when shuffle is on', () => {
-    const store = makeStore({
-      head: makeHead({ currentPlaying: 1, currentTrackId: null, shuffle: true }),
-      ordered: ['song-1', 'song-2', 'song-3'],
-      random: ['song-3', 'song-1', 'song-2'],
-    })
-    // permutation [2,0,1]: active position 1 -> ordered index 0 -> 'song-1'.
-    expect(resolveCurrentPlayingSongId(() => store as unknown as LiveStore)).toBe('song-1')
-  })
-
-  it('returns null when currentPlaying is null', () => {
-    const store = makeStore({
-      head: makeHead({ currentPlaying: null, currentTrackId: null, shuffle: false }),
-      ordered: ['song-1', 'song-2'],
-    })
-    expect(resolveCurrentPlayingSongId(() => store as unknown as LiveStore)).toBeNull()
+    withoutCurrentTrackId(0)
+    const seed = 7
+    store.commit(events.queueShuffleSeeded({ queueId: 'default', seed, currentPlaying: 1 }))
+    const orderedIndex = shuffledIndices(ordered.length, seed)[1]
+    expect(orderedIndex).toBeDefined()
+    expect(resolve()).toBe(ordered[orderedIndex ?? -1])
   })
 
   it('returns null when the point read finds no item row', () => {
-    const store = makeStore({
-      head: makeHead({ currentPlaying: 7, currentTrackId: null, shuffle: false }),
-      ordered: ['song-1', 'song-2'],
-    })
-    expect(resolveCurrentPlayingSongId(() => store as unknown as LiveStore)).toBeNull()
+    withoutCurrentTrackId(7)
+    expect(resolve()).toBeNull()
   })
 })

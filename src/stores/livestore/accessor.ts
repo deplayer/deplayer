@@ -1,7 +1,7 @@
-import { Store } from '@livestore/livestore'
+import type { Store } from '@livestore/livestore'
+import type { schema } from './schema'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type LiveStore = Store<any>
+export type LiveStore = Store<typeof schema>
 
 let liveStoreInstance: LiveStore | null = null
 

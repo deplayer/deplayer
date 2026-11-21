@@ -42,7 +42,7 @@ type Props = {
   playerPortal: React.ComponentProps<typeof OutPortal>['node'],
   location: Location,
   player: PlayerState,
-  collection: CollectionState,
+  collection: Pick<CollectionState, 'rows' | 'albums' | 'albumsByArtist' | 'songsByGenre'>,
   songId: string,
   dispatch: Dispatch,
   loading: boolean,

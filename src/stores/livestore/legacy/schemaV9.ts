@@ -52,6 +52,7 @@ import { lyricsEvents } from '../events/lyrics'
 import { settingsEvents } from '../events/settings'
 import { syncEvents } from './syncEventsV9'
 import { deriveCurrentTrackId, encodePermutation, ORDERED_LIST, permutationOf, shuffledIndices } from '../queue'
+import { decodeCount, decodePositions, decodeQueueHeads, decodeRadioCells } from '../materializerRows'
 import { normalizeGenres } from '../../../utils/genres'
 
 // ============================================================================
@@ -748,7 +749,7 @@ const materializers = State.SQLite.materializers(events, {
   },
 
   'v1.OutsideTrackSuperseded': ({ outsideId, libraryId }: { readonly outsideId: string; readonly libraryId: string }, { query }) => {
-    const heads = query({ query: 'SELECT id, currentTrackId, radio FROM queue', bindValues: {} }) as Array<{ id: string; currentTrackId: string | null; radio: string | null }>
+    const heads = decodeQueueHeads(query({ query: 'SELECT id, currentTrackId, radio FROM queue', bindValues: {} }))
     const swap = (id: string) => (id === outsideId ? libraryId : id)
     const headUpdates = heads.map((head) => {
       const radio = parseRadioCell(head.radio)
@@ -917,10 +918,10 @@ const materializers = State.SQLite.materializers(events, {
   ],
 
   'v1.QueueTrackRemoved': ({ queueId, trackId, currentPlaying, currentTrackId }: { readonly queueId: string; readonly trackId: string; readonly currentPlaying?: number; readonly currentTrackId: string | null }, { query }) => {
-    const removed = (query({
+    const removed = decodePositions(query({
       query: 'SELECT position FROM queue_items WHERE queueId = $queueId AND list = $list AND trackId = $trackId ORDER BY position',
       bindValues: { queueId, list: ORDERED_LIST, trackId },
-    }) as Array<{ position: number }>).map((row) => row.position)
+    })).map((row) => row.position)
     // Rows between the j-th and (j+1)-th removed slot move up by j + 1: one
     // range update per removed occurrence (usually one).
     const closeGaps = removed.map((from, j) => ({
@@ -955,10 +956,10 @@ const materializers = State.SQLite.materializers(events, {
   },
 
   'v1.RadioTracksAdded': ({ queueId, seed, trackIds }: { readonly queueId: string; readonly seed: { readonly kind: 'track' | 'artist' | 'album'; readonly id: string; readonly label: string }; readonly trackIds: readonly string[] }, { query }) => {
-    const rows = query({
+    const rows = decodeRadioCells(query({
       query: 'SELECT radio FROM queue WHERE id = $queueId',
       bindValues: { queueId },
-    }) as Array<{ radio: string | null }>
+    }))
     const existing = parseRadioCell(rows[0]?.radio)
     const radio = {
       seed: existing?.seed ?? seed,
@@ -985,10 +986,10 @@ const materializers = State.SQLite.materializers(events, {
   'v1.QueueShuffleSeeded': ({ queueId, seed, currentPlaying }: { readonly queueId: string; readonly seed: number; readonly currentPlaying?: number }, { query }) => {
     // The order is rebuilt from the seed over the queue length at this point
     // of the eventlog, so replay reproduces it exactly.
-    const [row] = query({
+    const [row] = decodeCount(query({
       query: 'SELECT COUNT(*) AS n FROM queue_items WHERE queueId = $queueId AND list = $list',
       bindValues: { queueId, list: ORDERED_LIST },
-    }) as Array<{ n: number }>
+    }))
     return tables.queue
       .update({
         shuffle: true,

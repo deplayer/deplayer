@@ -1,5 +1,5 @@
 import type { LiveStore } from '../accessor'
-import { events } from '../schema'
+import { events, tables } from '../schema'
 
 /**
  * Current ordered track ids of a playlist, or null when no head row exists.
@@ -7,21 +7,10 @@ import { events } from '../schema'
  * Tracks live one row per track in `playlist_items`; `playlistReordered`
  * still carries the whole array, so mutating actions must read it first.
  */
-const readPlaylistTrackIds = async (
-  store: LiveStore,
-  playlistId: string
-): Promise<string[] | null> => {
-  const head = (await store.query({
-    query: 'SELECT id FROM playlists WHERE id = ?',
-    bindValues: [playlistId],
-  })) as Array<{ id?: string }>
+const readPlaylistTrackIds = (store: LiveStore, playlistId: string): string[] | null => {
+  const head = store.query(tables.playlists.select('id').where('id', '=', playlistId).limit(1))
   if (!head[0]) return null
-
-  const rows = (await store.query({
-    query: 'SELECT trackId FROM playlist_items WHERE playlistId = ? ORDER BY position ASC',
-    bindValues: [playlistId],
-  })) as Array<{ trackId?: string }>
-  return rows.flatMap((row) => (row.trackId ? [row.trackId] : []))
+  return [...store.query(tables.playlistItems.select('trackId').where('playlistId', '=', playlistId).orderBy('position', 'asc'))]
 }
 
 /**
@@ -79,7 +68,7 @@ export const addTrackToPlaylistAction = async (
   position?: number
 ) => {
   // Read current trackIds (one row per track in playlist_items).
-  const currentTrackIds = await readPlaylistTrackIds(store, playlistId)
+  const currentTrackIds = readPlaylistTrackIds(store, playlistId)
   if (currentTrackIds === null) {
     console.warn(`Playlist ${playlistId} not found`)
     return
@@ -119,7 +108,7 @@ export const removeTrackFromPlaylistAction = async (
   trackId: string
 ) => {
   // Read current trackIds (one row per track in playlist_items).
-  const currentTrackIds = await readPlaylistTrackIds(store, playlistId)
+  const currentTrackIds = readPlaylistTrackIds(store, playlistId)
   if (currentTrackIds === null) {
     console.warn(`Playlist ${playlistId} not found`)
     return

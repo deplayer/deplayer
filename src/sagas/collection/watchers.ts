@@ -46,7 +46,7 @@ export function* initializeWatcher(): Generator<Effect, void, unknown> {
       
       // Initialize settings via LiveStore (non-blocking)
       logger.debug("Initializing LiveStore settings...");
-      yield fork(() => initializeSettingsAction(liveStore as unknown as Parameters<typeof initializeSettingsAction>[0]));
+      yield fork(() => initializeSettingsAction(liveStore));
       
       // That's it! LiveStore handles:
       // - Database initialization (wa-sqlite)

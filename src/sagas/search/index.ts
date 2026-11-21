@@ -26,7 +26,7 @@ function* performSingleProviderSearch(
   provider: string
 ): Generator<Effect, void, unknown> {
   try {
-    const settings = yield* getSettingsFromLiveStore();
+    const settings = getSettingsFromLiveStore();
     const providerService = new ProvidersService(settings);
     
     const searchResults = (yield call(
@@ -56,7 +56,7 @@ export function* search(action: SearchAction): Generator<Effect, void, unknown> 
   const redirect = !action.noRedirect;
 
   // Get settings from LiveStore
-  const settings = yield* getSettingsFromLiveStore();
+  const settings = getSettingsFromLiveStore();
   if (!settings?.providers) {
     yield put({ type: types.SEARCH_FINISHED, searchTerm });
     return;

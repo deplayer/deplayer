@@ -1,4 +1,4 @@
-import type { Store } from '@livestore/livestore'
+import { Schema, type Store } from '@livestore/livestore'
 import type { LibraryClient, LibraryStatement, LibraryTable } from '../library/client'
 import { tables as legacyTables, type schema as legacySchemaType } from '../livestore/legacy/schemaV9'
 import { events, type schema as appSchema } from '../livestore/schema'
@@ -37,7 +37,8 @@ export interface MigrationDeps {
 
 const CHUNK = 500
 
-type Row = Record<string, string | number | null>
+/** Library columns are text, integer or NULL. */
+const LibraryRows = Schema.Array(Schema.Record({ key: Schema.String, value: Schema.Union(Schema.String, Schema.Number, Schema.Null) }))
 
 /** Library columns per table (media drops the never-written playCount). */
 const LIBRARY_COPY: ReadonlyArray<{ table: LibraryTable; columns: readonly string[] }> = [
@@ -67,7 +68,7 @@ async function copyLibrary(legacy: LegacyStore, library: LibraryClient): Promise
   await library.reset()
   let mediaRows = 0
   for (const { table, columns } of LIBRARY_COPY) {
-    const rows = legacy.query({ query: `SELECT ${columns.join(', ')} FROM ${table}`, bindValues: [] }) as Row[]
+    const rows = legacy.query({ query: `SELECT ${columns.join(', ')} FROM ${table}`, bindValues: [], schema: LibraryRows })
     if (table === 'media') mediaRows = rows.length
     for (let off = 0; off < rows.length; off += CHUNK) {
       const chunk = rows.slice(off, off + CHUNK)
@@ -83,17 +84,16 @@ async function copyLibrary(legacy: LegacyStore, library: LibraryClient): Promise
 
 /** The legacy store's user tables, as decoded rows. */
 function readUserData(legacy: LegacyStore): UserDataSnapshot {
-  const rows = (table: { select: () => unknown }) => legacy.query(table.select() as never) as unknown as Record<string, unknown>[]
   return {
-    settings: rows(legacyTables.settings),
-    playlists: rows(legacyTables.playlists),
-    playlistItems: rows(legacyTables.playlistItems),
-    favorites: rows(legacyTables.favorites),
-    smartPlaylists: rows(legacyTables.smartPlaylists),
-    lyrics: rows(legacyTables.lyrics),
-    playbackHistory: rows(legacyTables.playbackHistory),
-    queue: rows(legacyTables.queue),
-    queueItems: rows(legacyTables.queueItems),
+    settings: legacy.query(legacyTables.settings.select()),
+    playlists: legacy.query(legacyTables.playlists.select()),
+    playlistItems: legacy.query(legacyTables.playlistItems.select()),
+    favorites: legacy.query(legacyTables.favorites.select()),
+    smartPlaylists: legacy.query(legacyTables.smartPlaylists.select()),
+    lyrics: legacy.query(legacyTables.lyrics.select()),
+    playbackHistory: legacy.query(legacyTables.playbackHistory.select()),
+    queue: legacy.query(legacyTables.queue.select()),
+    queueItems: legacy.query(legacyTables.queueItems.select()),
   }
 }
 

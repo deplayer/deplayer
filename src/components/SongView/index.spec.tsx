@@ -5,6 +5,7 @@ import { createHtmlPortalNode } from 'react-reverse-portal'
 import SongView from './index'
 import type { MediaRow } from '../../types/media'
 import { renderWithProviders, defaultTestState, TestState } from '../../utils/test-utils'
+import { must } from '../../test-utils/must'
 
 vi.mock('../../stores/livestore/store', () => ({
   useAppStore: () => ({ commit: vi.fn() }),
@@ -105,9 +106,6 @@ const createTestProps = (customProps: Partial<Props> = {}): TestSetup => {
         'Rock': [song.id],
         'Progressive Rock': [song.id]
       },
-      songsByAlbum: {
-        [song.albumId]: [song.id]
-      }
     },
     player: {
       ...defaultTestState.player!,
@@ -126,7 +124,7 @@ const createTestProps = (customProps: Partial<Props> = {}): TestSetup => {
 
 const createTestState = (setup: TestSetup): Partial<TestState> => ({
   ...defaultTestState,
-  collection: setup.props.collection,
+  collection: { ...must(defaultTestState.collection), ...setup.props.collection },
   player: setup.props.player
 })
 

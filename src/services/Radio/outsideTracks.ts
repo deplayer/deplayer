@@ -9,6 +9,7 @@
 
 import type { LiveStore } from '../../stores/livestore/accessor'
 import { mediaEvents } from '../../stores/livestore/events/media'
+import { tables } from '../../stores/livestore/schema'
 import type { LibraryClient } from '../../stores/library/client'
 import { removeMedia, supersedeOutside } from '../../stores/library/writer'
 import { idRow, queryRows, rowOf, text } from '../../stores/library/rows'
@@ -28,9 +29,6 @@ const trackRow = rowOf('outside match', { id: text, title: text, artistName: tex
 
 const providerSet = (flat: string) => new Set(flat.split(',').filter(Boolean))
 
-const ids = (store: LiveStore, sql: string): string[] =>
-  (store.query({ query: sql, bindValues: [] }) as Array<{ id: string | null }>).flatMap((r) => (r.id ? [r.id] : []))
-
 /**
  * Supersede every Outside track that has exactly one library copy from the
  * same Provider (same artist and title once normalized). Ambiguous matches
@@ -39,7 +37,7 @@ const ids = (store: LiveStore, sql: string): string[] =>
 export async function supersedeOutsideTracks(store: LiveStore, library: LibraryClient): Promise<number> {
   // The playing track is left for the next track change: superseding it
   // would delete the row the player and views are showing.
-  const playing = ids(store, 'SELECT currentTrackId AS id FROM queue WHERE currentTrackId IS NOT NULL')
+  const playing = store.query(tables.queue.select('currentTrackId')).flatMap((id) => (id ? [id] : []))
   const outside = await queryRows(
     library,
     trackRow,
@@ -73,8 +71,8 @@ export async function supersedeOutsideTracks(store: LiveStore, library: LibraryC
 /** Remove Outside tracks that are neither in the queue nor hearted. Returns how many. */
 export async function pruneOutsideTracks(store: LiveStore, library: LibraryClient): Promise<number> {
   const referenced = new Set([
-    ...ids(store, 'SELECT DISTINCT trackId AS id FROM queue_items'),
-    ...ids(store, 'SELECT mediaId AS id FROM favorites'),
+    ...store.query(tables.queueItems.select('trackId')),
+    ...store.query(tables.favorites.select('mediaId')),
   ])
   const stale = (await queryRows(library, idRow, 'SELECT id FROM media WHERE outside = 1'))
     .map((row) => row.id)

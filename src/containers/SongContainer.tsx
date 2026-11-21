@@ -10,7 +10,6 @@ import {
 } from '../stores/livestore/hooks'
 import type { MediaRow, AlbumRow } from '../types/media'
 import type { State as PlayerState } from '../reducers/player'
-import type { State as CollectionState } from '../reducers/collection'
 import * as portals from 'react-reverse-portal'
 
 interface RootState {
@@ -84,7 +83,7 @@ const RoutedSongView = (props: RoutedSongViewProps) => {
   }, [song, artistId, albumsByArtist, firstGenre, genreSongs])
 
   // key: per-song local state (pin, lyrics) must reset when navigating between songs
-  return (<SongView key={songId} songId={songId} collection={collection as unknown as CollectionState} loading={false} location={window.location} {...props} />)
+  return (<SongView key={songId} songId={songId} collection={collection} loading={false} location={window.location} {...props} />)
 }
 
 export default connect(

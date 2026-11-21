@@ -456,18 +456,12 @@ export class PlaybackController {
 async function defaultResolveStream(media: MediaRow, providerIndex: number): Promise<StreamSource> {
   // Fallback resolver: first URI of the requested provider, treated as remote.
   // Production wiring injects StreamUriService.getStreamUri instead.
-  const stream = media.stream as unknown as Record<string, { uris?: Array<{ uri?: string }> }> | undefined
-  if (!stream) return { url: '', kind: 'remote' }
-
-  const providers = Object.values(stream)
-  if (providers.length === 0 || providerIndex >= providers.length) return { url: '', kind: 'remote' }
-
-  return { url: providers[providerIndex]?.uris?.[0]?.uri ?? '', kind: 'remote' }
+  const entry = Object.values(media.stream)[providerIndex]
+  return { url: entry?.uris[0]?.uri ?? '', kind: 'remote' }
 }
+
 /**
  * Create a PlaybackDataPort backed by LiveStore.
- *
- * All `Store<any>` casts are confined to this adapter.
  * Saga callers only see the `PlaybackDataPort` interface.
  */
 export function createLiveStorePlaybackDataPort(

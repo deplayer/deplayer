@@ -7,7 +7,6 @@ import { createLogger } from '../../utils/logger'
 import { getLiveStoreInstance } from '../../stores/livestore/accessor'
 import { addLyricsAction } from '../../stores/livestore/actions/lyrics'
 import { storeMediaAction } from '../../stores/livestore/actions/media'
-import { queryDb } from '@livestore/livestore'
 import { tables } from '../../stores/livestore/schema'
 import ProvidersService from '../../services/ProvidersService'
 import { IMusicProvider } from '../../providers/IMusicProvider'
@@ -25,7 +24,7 @@ function* loadMoreArtistSongsFromProvider(action: { type: string; artist: { name
   yield put({ type: types.START_SEARCH, searchTerm: action.artist.name, noRedirect: true })
 
   // Then fetch artist metadata from MusicBrainz
-  const settings = yield* getSettingsFromLiveStore()
+  const settings = getSettingsFromLiveStore()
   const artistName = action.artist.name
 
   try {
@@ -59,12 +58,9 @@ export function* fetchSongMetadata(action: { type: string; songId: string }): Ge
 
   try {
     // Check if lyrics already exist in LiveStore
-    const lyricsQuery = queryDb(
-      tables.lyrics.select().where('mediaId', '=', song.id).limit(1)
-    )
-    const storedLyrics = (yield call(() => liveStore.query(lyricsQuery))) as ReadonlyArray<{ lyricsText?: string | null }> | null
-    
-    if (storedLyrics?.[0]?.lyricsText) {
+    const [storedLyrics] = liveStore.query(tables.lyrics.select().where('mediaId', '=', song.id).limit(1))
+
+    if (storedLyrics?.lyricsText) {
       logger.debug('Found lyrics in LiveStore')
       // Lyrics already exist, no need to dispatch anything - LiveStore hook will update automatically
       return
@@ -82,7 +78,7 @@ export function* fetchSongMetadata(action: { type: string; songId: string }): Ge
       }
 
       // Save to LiveStore
-      yield call(() => addLyricsAction(liveStore as unknown as Parameters<typeof addLyricsAction>[0], song.id, response.lyrics, 'lyrics.ovh'))
+      yield call(() => addLyricsAction(liveStore, song.id, response.lyrics, 'lyrics.ovh'))
       logger.debug('Lyrics saved to LiveStore')
     } catch (apiError: unknown) {
       logger.error('API Error:', apiError)
@@ -102,7 +98,7 @@ function* fetchArtistSongsFromProvider(action: { type: string; artist: { name: s
   }
 
   try {
-    const settings = yield* getSettingsFromLiveStore()
+    const settings = getSettingsFromLiveStore()
     if (!settings?.providers) {
       logger.debug('No providers configured')
       return

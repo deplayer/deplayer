@@ -1,5 +1,4 @@
 import { type Effect, call } from 'redux-saga/effects'
-import { queryDb } from '@livestore/livestore'
 import { readMedia } from '../stores/library/reads'
 import { getLibrary } from '../stores/library/instance'
 import { getLiveStoreInstance } from '../stores/livestore/accessor'
@@ -12,22 +11,18 @@ import type * as QueueModule from '../stores/livestore/queue'
 import type { QueueState } from '../stores/livestore/queue'
 
 /**
- * Get settings from LiveStore
+ * Get settings from LiveStore (synchronous read).
  * Use this in sagas instead of select(getSettings)
  */
-export function* getSettingsFromLiveStore(): Generator<Effect, SettingsShape, unknown> {
+export function getSettingsFromLiveStore(): SettingsShape {
   const liveStore = getLiveStoreInstance()
   if (!liveStore) {
     console.warn('LiveStore not available, returning default settings')
     return EMPTY_SETTINGS
   }
   
-  const query = queryDb(
-    tables.settings.select().where('id', '=', 'default').limit(1)
-  )
-  
-  const result = (yield call(() => liveStore.query(query))) as unknown
-  return parseSettingsRow((result as Array<{ settings: unknown }>)[0]?.settings)
+  const [row] = liveStore.query(tables.settings.select().where('id', '=', 'default').limit(1))
+  return parseSettingsRow(row?.settings)
 }
 
 /**

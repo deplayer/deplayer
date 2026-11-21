@@ -46,7 +46,7 @@ export function* syncMediaLibrary(): SagaIterator<void> {
 
 function* runSync(): SagaIterator<void> {
   try {
-    const settings = yield* getSettingsFromLiveStore();
+    const settings = getSettingsFromLiveStore();
     if (!settings?.providers) return;
 
     const providersService = new ProvidersService(settings);
