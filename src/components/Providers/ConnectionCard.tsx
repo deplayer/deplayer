@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Formik, Form, Field, type FormikHelpers } from 'formik'
-import { Translate } from 'react-redux-i18n'
+import { I18n, Translate } from 'react-redux-i18n'
 import classNames from 'classnames'
 
 import type { HealthCheckResult, ProviderSchema, BuiltFieldSchema } from '../../types/providers'
@@ -82,6 +82,7 @@ export const ConnectionCard = ({
 
   const enabled = config.enabled !== false
   const title = titleFor(config, schema)
+  const displayTitle = title === schema.label ? I18n.t(schema.label) : title
   const urlField = schema.fields.find(f => f.type === 'url')
   const subtitle = urlField ? (typeof config[urlField.key] === 'string' ? hostnameOf(config[urlField.key]) ?? '' : '') : ''
 
@@ -129,7 +130,7 @@ export const ConnectionCard = ({
           aria-controls={`connection-card-body-${instanceKey}`}
         >
           <div className="flex items-baseline gap-2">
-            <span data-testid={`card-title-${instanceKey}`} className="font-medium truncate">{title}</span>
+            <span data-testid={`card-title-${instanceKey}`} className="font-medium truncate">{displayTitle}</span>
           </div>
           <div className="text-xs opacity-70 truncate flex flex-wrap items-center gap-x-2">
             {subtitle && <span data-testid={`card-subtitle-${instanceKey}`} className="font-mono">{subtitle}</span>}
@@ -153,7 +154,7 @@ export const ConnectionCard = ({
           <input
             type="checkbox"
             role="switch"
-            aria-label={`enable ${title}`}
+            aria-label={`enable ${displayTitle}`}
             className="toggle toggle-primary toggle-sm"
             checked={enabled}
             onChange={e => onToggleEnabled(instanceKey, e.target.checked)}
