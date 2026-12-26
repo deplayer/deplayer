@@ -138,7 +138,7 @@ const SyncAccount: React.FC = () => {
           <p className='text-base-content/70'>
             <Translate value="labels.syncMigrationHint" />
           </p>
-          <div className='flex items-center flex-wrap'>
+          <div className='flex items-center flex-wrap gap-2'>
             <input
               className='input input-bordered w-48'
               data-testid='sync-name'
@@ -164,6 +164,11 @@ const SyncAccount: React.FC = () => {
               <Translate value="labels.syncSignIn" />
             </Button>
           </div>
+          {syncUrl === undefined && (
+            <p className='text-sm text-base-content/70' data-testid='sync-url-required'>
+              <Translate value="labels.syncUrlRequired" />
+            </p>
+          )}
         </>
       ) : (
         <div className='flex items-center'>
