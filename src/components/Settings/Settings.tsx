@@ -62,7 +62,7 @@ const Settings: React.FC = () => {
   return (
     <MainContainer centerContents>
       <CenteredMessage>
-        <div className='flex flex-col pt-12'>
+        <div className='flex flex-col pt-12 w-full min-w-0 px-4'>
           <h2 className='text-2xl py-3 text-base-content'>
             <Translate value="labels.settingsDescription" />
           </h2>
@@ -72,17 +72,19 @@ const Settings: React.FC = () => {
 
           <div className='my-12'>
             <h2 className='text-2xl py-3 text-base-content'><Translate value="labels.actions" /></h2>
-            <div className='flex'>
+            <div className='flex flex-wrap gap-2'>
               <Button onClick={exportCollection} inverted>
                 <Translate value="labels.exportCollection" />
               </Button>
               <Button onClick={toggleImporter} inverted>
                 <Translate value="labels.importCollection" />
               </Button>
-              <Button onClick={deleteCollection} inverted>
+            </div>
+            <div className='flex flex-wrap gap-2 mt-6 pt-6 border-t border-base-300'>
+              <Button onClick={deleteCollection} variant='outline' className='btn-error border-error text-error hover:bg-error hover:text-error-content hover:border-error'>
                 <Translate value="labels.deleteCollection" />
               </Button>
-              <Button onClick={handleDeleteSettings} inverted>
+              <Button onClick={handleDeleteSettings} variant='outline' className='btn-error border-error text-error hover:bg-error hover:text-error-content hover:border-error'>
                 <Translate value="labels.deleteSettings" />
               </Button>
               {ImporterComp}

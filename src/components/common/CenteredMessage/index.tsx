@@ -9,7 +9,7 @@ type Props = {
 const CenteredMessage = ({ children, showFooter = true }: Props) => {
   return (
     <div className='flex flex-col h-full w-full max-w-screen-lg mx-auto'>
-      <div className='flex-1 flex items-center justify-center'>
+      <div className='flex-1 flex items-center justify-center w-full min-w-0'>
         {children}
       </div>
       {showFooter && (
