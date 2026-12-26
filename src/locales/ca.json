@@ -124,7 +124,14 @@
     "enabled": "Activat",
     "repl": "REPL",
     "settingsDescription": "Configura els ajustos i preferències del teu reproductor multimèdia",
-    "storyBehind": "Història Darrere"
+    "storyBehind": "Història Darrere",
+    "syncUrlRequired": "Indica una URL de servidor de sincronització a dalt per activar aquestes accions.",
+    "notifications": "Notificacions",
+    "enableNotifications": "Activa les notificacions",
+    "showTrackChangeNotifications": "Mostra notificacions de canvi de pista",
+    "showErrorNotifications": "Mostra notificacions d'error",
+    "selectLanguage": "Selecciona l'idioma",
+    "save": "Desa"
   },
   "song": {
     "label": {
@@ -150,13 +157,20 @@
       "finished": "Cerca finalitzada!"
     },
     "settings": {
-      "saved": "Configuració desada!"
+      "saved": "Configuració desada!",
+      "error_saving": "Error en desar la configuració",
+      "deleted": "Configuració eliminada correctament",
+      "deleted_failed": "No s'ha pogut eliminar la configuració"
     },
     "heart": {
       "requestFailed": "No s'ha pogut demanar al servidor que afegeixi «%{title}» a la biblioteca"
     },
     "radio": {
       "empty": "La ràdio s'ha aturat: no s'han trobat cançons semblants"
+    },
+    "player": {
+      "track_changed": "Ara sona: %{title}",
+      "error": "Error de reproducció: %{message}"
     }
   },
   "buttons": {
@@ -186,7 +200,15 @@
     "presentVisuals": "Presenta visuals",
     "exitVisualsPresentation": "Surt de la presentació visual",
     "closeVisuals": "Desactiva els visuals",
-    "nextVisualPreset": "Següent preset"
+    "nextVisualPreset": "Següent preset",
+    "toggleSidebar": "Mostra/amaga el menú",
+    "syncProvider": "Sincronitza tota la música",
+    "gridView": "Vista de quadrícula",
+    "listView": "Vista de llista",
+    "saveSettings": "Desa la configuració",
+    "showSongs": "Mostra les cançons",
+    "applyFilters": "Aplica els filtres",
+    "delete": "Elimina"
   },
   "message": {
     "featuredFromLibrary": "De la teva biblioteca",
@@ -233,14 +255,22 @@
       "title": "Hola <i>audiòfil</i>! Benvingut a",
       "description": "Accedeix a la teva biblioteca de música i gaudeix-la quan la necessitis.",
       "steps": "Per començar a reproduir contingut, segueix un dels passos següents:",
-      "setupProviders": "Configura els teus proveïdors de mitjans (Subsonic API, mstream o ITunes)",
+      "setupProviders": "Configura els teus proveïdors de mitjans (Subsonic API, mstream o iTunes)",
       "addMedia": "Afegeix nous mitjans a la teva col·lecció",
       "addMediaDescription": "Webtorrent, Sistema de fitxers",
       "goToCollection": "O ves a la teva col·lecció",
       "authenticated": "Estàs autenticat amb la teva clau d'accés",
       "authNeeded": "Accedeix a les funcionalitats socials autenticant-te amb la teva clau d'accés",
       "authButton": "🔒 Autenticació"
-    }
+    },
+    "continueListening": "Continua escoltant",
+    "yourLibrary": "La teva biblioteca",
+    "mostPlayed": "Més escoltades",
+    "welcomeTitle": "Benvingut",
+    "seeAll": "Veure-ho tot",
+    "songs": "cançons",
+    "albums": "àlbums",
+    "artists": "artistes"
   },
   "sidebar": {
     "providers": "Proveïdors",
@@ -302,7 +332,11 @@
     "unknownAlbum": "Àlbum desconegut",
     "playFrom": "Reprodueix des de %{service}",
     "downloadFrom": "Descarrega des de %{service}",
-    "loadingLyrics": "Carregant la lletra…"
+    "loadingLyrics": "Carregant la lletra…",
+    "songCount": "%{count} cançó",
+    "songCount_plural": "%{count} cançons",
+    "albumCount": "%{count} àlbum",
+    "albumCount_plural": "%{count} àlbums"
   },
   "radio": {
     "start": "Iniciar ràdio",
@@ -310,5 +344,11 @@
     "autoplay": "Reproducció automàtica",
     "badge": "Ràdio",
     "outside": "No és a la teva biblioteca"
+  },
+  "player": {
+    "play": "Reprodueix",
+    "pause": "Pausa",
+    "previousTrack": "Pista anterior",
+    "nextTrack": "Pista següent"
   }
 }

@@ -123,7 +123,14 @@
     "password": "Contraseña",
     "enabled": "Activado",
     "settingsDescription": "Configura los ajustes y preferencias de tu reproductor multimedia",
-    "storyBehind": "Historia Detrás"
+    "storyBehind": "Historia Detrás",
+    "syncUrlRequired": "Indica una URL de servidor de sincronización arriba para activar estas acciones.",
+    "notifications": "Notificaciones",
+    "enableNotifications": "Activar notificaciones",
+    "showTrackChangeNotifications": "Mostrar notificaciones de cambio de pista",
+    "showErrorNotifications": "Mostrar notificaciones de error",
+    "selectLanguage": "Seleccionar idioma",
+    "save": "Guardar"
   },
   "song": {
     "label": {
@@ -149,13 +156,20 @@
       "finished": "¡Búsqueda finalizada!"
     },
     "settings": {
-      "saved": "¡Configuración guardada!"
+      "saved": "¡Configuración guardada!",
+      "error_saving": "Error al guardar la configuración",
+      "deleted": "Configuración eliminada correctamente",
+      "deleted_failed": "No se pudo eliminar la configuración"
     },
     "heart": {
       "requestFailed": "No se ha podido pedir al servidor que añada «%{title}» a tu biblioteca"
     },
     "radio": {
       "empty": "La radio se ha detenido: no se han encontrado canciones similares"
+    },
+    "player": {
+      "track_changed": "Ahora suena: %{title}",
+      "error": "Error de reproducción: %{message}"
     }
   },
   "buttons": {
@@ -185,7 +199,15 @@
     "presentVisuals": "Presentar visuales",
     "exitVisualsPresentation": "Salir de la presentación visual",
     "closeVisuals": "Desactivar visuales",
-    "nextVisualPreset": "Siguiente preset"
+    "nextVisualPreset": "Siguiente preset",
+    "toggleSidebar": "Mostrar/ocultar menú",
+    "syncProvider": "Sincronizar toda la música",
+    "gridView": "Vista de cuadrícula",
+    "listView": "Vista de lista",
+    "saveSettings": "Guardar configuración",
+    "showSongs": "Mostrar canciones",
+    "applyFilters": "Aplicar filtros",
+    "delete": "Eliminar"
   },
   "message": {
     "featuredFromLibrary": "De tu biblioteca",
@@ -232,14 +254,22 @@
       "title": "¡Hola <i>audiófilo</i>! Bienvenido a",
       "description": "Accede a tu biblioteca de música y disfrútala cuando la necesites.",
       "steps": "Para empezar a reproducir contenido, sigue uno de los siguientes pasos:",
-      "setupProviders": "Configura tus proveedores de medios (Subsonic API, mstream o ITunes)",
+      "setupProviders": "Configura tus proveedores de medios (Subsonic API, mstream o iTunes)",
       "addMedia": "Añade nuevos medios a tu colección",
       "addMediaDescription": "Webtorrent, Sistema de archivos",
       "goToCollection": "O ve a tu colección",
       "authenticated": "Estás autenticado con tu clave de acceso",
       "authNeeded": "Accede a las funcionalidades sociales autenticándote con tu clave de acceso",
       "authButton": "🔒 Autenticación"
-    }
+    },
+    "continueListening": "Continuar escuchando",
+    "yourLibrary": "Tu biblioteca",
+    "mostPlayed": "Más escuchadas",
+    "welcomeTitle": "Bienvenido",
+    "seeAll": "Ver todo",
+    "songs": "canciones",
+    "albums": "álbumes",
+    "artists": "artistas"
   },
   "sidebar": {
     "providers": "Proveedores",
@@ -301,7 +331,11 @@
     "unknownAlbum": "Álbum desconocido",
     "playFrom": "Reproducir desde %{service}",
     "downloadFrom": "Descargar desde %{service}",
-    "loadingLyrics": "Cargando la letra…"
+    "loadingLyrics": "Cargando la letra…",
+    "songCount": "%{count} canción",
+    "songCount_plural": "%{count} canciones",
+    "albumCount": "%{count} álbum",
+    "albumCount_plural": "%{count} álbumes"
   },
   "radio": {
     "start": "Iniciar radio",
@@ -309,5 +343,11 @@
     "autoplay": "Reproducción automática",
     "badge": "Radio",
     "outside": "No está en tu biblioteca"
+  },
+  "player": {
+    "play": "Reproducir",
+    "pause": "Pausar",
+    "previousTrack": "Pista anterior",
+    "nextTrack": "Pista siguiente"
   }
 }
