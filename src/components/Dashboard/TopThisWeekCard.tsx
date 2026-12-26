@@ -1,4 +1,5 @@
 import { useDispatch } from 'react-redux'
+import { I18n } from 'react-redux-i18n'
 import DashboardCard from './DashboardCard'
 import Icon from '../common/Icon'
 import * as types from '../../constants/ActionTypes'
@@ -11,7 +12,7 @@ const TopThisWeekCard = () => {
   if (!topSongs.length) return null
 
   return (
-    <DashboardCard title="Most Played" icon="faHeart" seeAllLink="/collection">
+    <DashboardCard title={I18n.t('dashboard.mostPlayed')} icon="faHeart" seeAllLink="/collection">
       <div className="flex flex-col gap-2">
         {topSongs.filter((s): s is NonNullable<typeof s> => s !== null).map((song, index) => (
           <button

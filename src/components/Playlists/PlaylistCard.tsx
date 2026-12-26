@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Translate } from 'react-redux-i18n'
+import { I18n, Translate } from 'react-redux-i18n'
 import Icon from '../common/Icon'
 import Button from '../common/Button'
 import { getDurationStrFromSeconds } from '../../utils/timeFormatter'
@@ -66,14 +66,14 @@ const PlaylistCard = memo(({
         <div className="flex items-center gap-2">
           <Icon icon="faMusic" className="text-xs" />
           <span>
-            {trackCount} <Translate value="menu.songs" />
+            {I18n.t('common.songCount', { count: trackCount })}
           </span>
         </div>
         {albumCount > 0 && (
           <div className="flex items-center gap-2">
             <Icon icon="faCompactDisc" className="text-xs" />
             <span>
-              {albumCount} <Translate value="titles.albums" />
+              {I18n.t('common.albumCount', { count: albumCount })}
             </span>
           </div>
         )}

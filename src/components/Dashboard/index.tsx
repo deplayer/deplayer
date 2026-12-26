@@ -1,5 +1,5 @@
 import React, { FunctionComponent, SVGProps } from 'react'
-import { Translate } from 'react-redux-i18n'
+import { I18n, Translate } from 'react-redux-i18n'
 import { Link } from 'react-router-dom'
 import { useUIStore } from '../../stores/uiStore'
 
@@ -42,7 +42,7 @@ const WelcomeCard = () => {
   const credentials = localStorage.getItem('credentials')
 
   return (
-    <DashboardCard title="Welcome" icon="faMusic" className="col-span-full">
+    <DashboardCard title={I18n.t('dashboard.welcomeTitle')} icon="faMusic" className="col-span-full">
 <div className="flex flex-col md:flex-row items-center gap-6 py-2">
         <RandomIllustration />
         <div className="flex flex-col gap-3 flex-1">

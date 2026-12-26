@@ -10,7 +10,8 @@ import { State as CollectionState } from '../../reducers/collection'
 
 // Mock translations
 vi.mock('react-redux-i18n', () => ({
-  Translate: ({ value }: { value: string }) => value
+  Translate: ({ value }: { value: string }) => value,
+  I18n: { t: (key: string) => key }
 }))
 
 // Mock useNavigate and BrowserRouter

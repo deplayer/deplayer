@@ -16,7 +16,7 @@ const ContinueListeningCard = () => {
   if (!song) return null
 
   return (
-    <DashboardCard title="Continue Listening" icon="faPlay">
+    <DashboardCard title={I18n.t('dashboard.continueListening')} icon="faPlay">
       <div className="flex items-center gap-4">
         <Link to={`/song/${song.id}`} className="w-16 h-16 flex-shrink-0">
           <CoverImage
@@ -36,7 +36,7 @@ const ContinueListeningCard = () => {
         <Button
           onClick={() => dispatch({ type: types.PLAY_SONG, songId: song.id })}
           className="btn-circle btn-primary btn-sm"
-          aria-label="Play"
+          aria-label={I18n.t('player.play')}
         >
           <Icon icon="faPlay" />
         </Button>

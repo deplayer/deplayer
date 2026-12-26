@@ -1,5 +1,6 @@
 import { ReactNode, ComponentProps } from 'react'
 import { Link } from 'react-router-dom'
+import { Translate } from 'react-redux-i18n'
 import Icon from '../common/Icon'
 
 type Props = {
@@ -20,7 +21,7 @@ const DashboardCard = ({ title, icon, children, seeAllLink, className = '' }: Pr
         </h3>
         {seeAllLink && (
           <Link data-testid="see-all-link" to={seeAllLink} className="text-sm text-primary hover:text-primary-focus">
-            See all
+            <Translate value="dashboard.seeAll" />
           </Link>
         )}
       </div>

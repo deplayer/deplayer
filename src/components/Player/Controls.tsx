@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { I18n } from 'react-redux-i18n'
 import Button from '../common/Button'
 import Icon from '../common/Icon'
 import FullscreenButton from './FullscreenButton'
@@ -27,7 +28,7 @@ const Controls = (props: ControlProps) => {
             size='lg'
             className='w-12 h-10 bg-base-content/40 hover:bg-base-content/80 rounded-full hover:text-secondary-focus text-secondary'
             onClick={props.playPrev}
-            aria-label="Previous track"
+            aria-label={I18n.t('player.previousTrack')}
           >
             <Icon icon='faStepBackward' />
           </Button>
@@ -41,7 +42,7 @@ const Controls = (props: ControlProps) => {
           roundedFull
           className='hover:bg-secondary-content hover:text-secondary text-primary-content bg-secondary rounded-[var(--player-btn-radius)] border-[var(--player-btn-border)] mx-1 w-14 h-14 p-0'
           onClick={props.playPause}
-          aria-label={props.isPlaying ? "Pause" : "Play"}
+          aria-label={props.isPlaying ? I18n.t('player.pause') : I18n.t('player.play')}
         >
           {props.isPlaying ? <Icon icon='faPauseCircle' /> : <Icon icon='faPlayCircle' />}
         </Button>
@@ -53,7 +54,7 @@ const Controls = (props: ControlProps) => {
           size='lg'
           className='w-12 h-10 bg-base-content/40 hover:bg-base-content/80 rounded-full hover:text-secondary-focus text-secondary'
           onClick={props.playNext}
-          aria-label="Next track"
+          aria-label={I18n.t('player.nextTrack')}
         >
           <Icon icon='faStepForward' />
         </Button>

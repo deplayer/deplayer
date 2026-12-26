@@ -1,5 +1,5 @@
 import { memo, useCallback } from 'react'
-import { Translate } from 'react-redux-i18n'
+import { I18n, Translate } from 'react-redux-i18n'
 import { Dispatch } from 'redux'
 import Icon from '../common/Icon'
 import Button from '../common/Button'
@@ -84,13 +84,9 @@ const FeaturedHero = memo(({ playlist, reasonKey, dispatch }: Props) => {
             {displayName}
           </h1>
           <p className="text-sm text-base-content/70 mb-5">
-            <span>{stats.trackCount} </span>
-            <Translate value="menu.songs" />
+            <span>{I18n.t('common.songCount', { count: stats.trackCount })}</span>
             {stats.albumCount > 0 && (
-              <>
-                <span> · {stats.albumCount} </span>
-                <Translate value="titles.albums" />
-              </>
+              <span> · {I18n.t('common.albumCount', { count: stats.albumCount })}</span>
             )}
             {stats.duration > 0 && <span> · {getCompactDurationStr(stats.duration)}</span>}
           </p>
